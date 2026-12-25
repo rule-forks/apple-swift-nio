@@ -19,6 +19,7 @@ add_library(NIOHTTP1
   "HTTPHeaderValidator.swift"
   "HTTPHeaders+Validation.swift"
   "HTTPMessageReader.swift"
+  "HTTPMessageWriter.swift"
   "HTTPPipelineSetup.swift"
   "HTTPServerPipelineHandler.swift"
   "HTTPServerProtocolErrorHandler.swift"

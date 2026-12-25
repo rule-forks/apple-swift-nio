@@ -51,7 +51,7 @@ Some malformed messages are reported with another `HTTPParserError` case, and mo
 - `Sources/NIOFileSystem`: the re-export of the file system
 - `Sources/NIOFoundationCompat`: conversions of NIO types for Foundation
 - `Sources/NIOFoundationEssentialsCompat`: conversions of NIO types for Foundation
-- `Sources/NIOHTTP1`: NIO's HTTP types, handlers and encoders; a later step takes the encoders over rule.codes. `HTTPDecoder.swift` reads through `ietf-rfc-9112`
+- `Sources/NIOHTTP1`: NIO's HTTP types and handlers, and the framing headers it chooses. `HTTPDecoder.swift` reads and `HTTPEncoder.swift` writes through `ietf-rfc-9112`
 - `Sources/NIOPosix`: the selector, sockets, resolver and threads; later steps take them over rule.codes
 - `Sources/NIOTLS`: NIO's handlers for protocol negotiation
 - `Sources/NIOTestUtils`: NIO's test helpers, over its own model
