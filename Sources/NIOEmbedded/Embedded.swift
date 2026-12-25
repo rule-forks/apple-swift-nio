@@ -12,7 +12,9 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Atomics
+// Changed by rule.codes.
+
+import Synchronization
 import DequeModule
 import NIOConcurrencyHelpers
 import NIOCore
@@ -465,10 +467,10 @@ class EmbeddedChannelCore: ChannelCore {
         }
     }
 
-    private let _isOpen = ManagedAtomic(true)
-    private let _isActive = ManagedAtomic(false)
-    private let _allowRemoteHalfClosure = ManagedAtomic(false)
-    private let _allowOptionsWhenClosed = ManagedAtomic(true)
+    private let _isOpen = Synchronization.Atomic(true)
+    private let _isActive = Synchronization.Atomic(false)
+    private let _allowRemoteHalfClosure = Synchronization.Atomic(false)
+    private let _allowOptionsWhenClosed = Synchronization.Atomic(true)
 
     let eventLoop: EventLoop
     let closePromise: EventLoopPromise<Void>

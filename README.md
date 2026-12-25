@@ -1,3 +1,63 @@
+Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.codes' commercial licence, sold at https://rule.codes.
+
+A fork of `apple/swift-nio`. Not affiliated with `apple`.
+
+The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The fork is in preparation: the first of eight steps is done.
+
+| Apple's name | What gives it here |
+|---|---|
+| `_NIOBase64` | rule.codes' [IETF RFC 4648](https://github.com/rule-codes/ietf-rfc-4648) |
+| `NIOLock`, `NIOLockedValueBox`, `Lock`, `ConditionLock` | rule.codes' `Kernel.Thread.Mutex` and `Kernel.Thread.Condition` of [kernel](https://github.com/rule-codes/kernel) |
+| `Deque` | [rule-forks/swift-collections](https://github.com/rule-forks/swift-collections) |
+| the deprecated atomics | Apple's code, see below |
+| the rest | Apple's code, see below |
+
+NIO's own code takes no swift-atomics here: it uses Swift's `Synchronization.Atomic`. The tests use [rule-forks/swift-atomics](https://github.com/rule-forks/swift-atomics).
+
+This package declares version 27 for each Apple platform, because the packages below it do.
+
+## What differs from swift-nio
+
+`_NIOBase64` refuses padding before the last group of four characters, such as `AA==AAAA`, which Apple's decoder accepts: RFC 4648 ends the data at the padding. No test of Apple's reaches this.
+
+## What is kept from swift-nio
+
+- `Sources/CNIOAtomics`: Apple's C atomics, under the deprecated `UnsafeAtomic`, `UnsafeEmbeddedAtomic`, `AtomicBox`, `Atomic` and `NIOAtomic`; rule.codes has no atomic cell of these shapes
+- `Sources/CNIODarwin`: declarations of the platform that NIO calls
+- `Sources/CNIOFreeBSD`: declarations of the platform that NIO calls
+- `Sources/CNIOLLHTTP`: the HTTP parser; a later step takes it over rule.codes
+- `Sources/CNIOLinux`: declarations of the platform that NIO calls
+- `Sources/CNIOOpenBSD`: declarations of the platform that NIO calls
+- `Sources/CNIOPosix`: declarations of the platform that NIO calls
+- `Sources/CNIOSHA1`: SHA-1 for the WebSocket handshake; a later step takes it over rule.codes
+- `Sources/CNIOWASI`: declarations of the platform that NIO calls
+- `Sources/CNIOWindows`: declarations of the platform that NIO calls
+- `Sources/NIO`: the umbrella re-export
+- `Sources/NIOCore`: NIO's own model: event loops, futures, channels, the pipeline and ByteBuffer
+- `Sources/NIOEmbedded`: NIO's embedded loop and channel, over its own model
+- `Sources/NIOFS`: the file system; a later step takes it over rule.codes
+- `Sources/NIOFSFoundationCompat`: conversions of NIO types for Foundation
+- `Sources/NIOFileSystem`: the re-export of the file system
+- `Sources/NIOFoundationCompat`: conversions of NIO types for Foundation
+- `Sources/NIOFoundationEssentialsCompat`: conversions of NIO types for Foundation
+- `Sources/NIOHTTP1`: the HTTP handlers and parser; a later step takes the parser over rule.codes
+- `Sources/NIOPosix`: the selector, sockets, resolver and threads; later steps take them over rule.codes
+- `Sources/NIOTLS`: NIO's handlers for protocol negotiation
+- `Sources/NIOTestUtils`: NIO's test helpers, over its own model
+- `Sources/NIOWebSocket`: the WebSocket handlers and frames; a later step takes them over rule.codes
+- `Sources/_NIOConcurrency`: an empty compatibility module
+- `Sources/_NIODataStructures`: NIO's heap and priority queue; a later step judges them against rule.codes
+- `Sources/_NIOFileSystem`: the file system; a later step takes it over rule.codes
+- `Sources/_NIOFileSystemFoundationCompat`: conversions of NIO types for Foundation
+
+## License
+
+The sources that come from apple/swift-nio stay under the Apache License 2.0 (`LICENSE-APACHE`, `NOTICE`). What rule.codes wrote is under the AGPL 3.0 only (`LICENSE`) or the commercial licence (`LICENSE-COMMERCIAL.md`).
+
+---
+
+The original's README follows.
+
 [![sswg:graduated|104x20](https://img.shields.io/badge/sswg-graduated-green.svg)](https://www.swift.org/sswg/incubation-process.html#graduated-level)
 
 # SwiftNIO

@@ -12,9 +12,11 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes.
+
 #if !os(WASI)
 
-import Atomics
+import Synchronization
 import NIOConcurrencyHelpers
 import NIOCore
 
@@ -40,7 +42,7 @@ private struct SocketChannelLifecycleManager {
     // MARK: properties
     private let eventLoop: EventLoop
     // this is queried from the Channel, ie. must be thread-safe
-    internal let isActiveAtomic: ManagedAtomic<Bool>
+    internal let isActiveAtomic: SharedFlag
     // these are only to be accessed on the EventLoop
 
     // have we seen the `.readEOF` notification
@@ -55,11 +57,11 @@ private struct SocketChannelLifecycleManager {
             self.eventLoop.assertInEventLoop()
             switch (oldValue, self.currentState) {
             case (_, .preActivation):
-                self.isActiveAtomic.store(true, ordering: .relaxed)
+                self.isActiveAtomic.value.store(true, ordering: .relaxed)
             case (.preActivation, .fullyActivated):
                 ()  // Stay active
             case (.preActivation, _), (.fullyActivated, _):
-                self.isActiveAtomic.store(false, ordering: .relaxed)
+                self.isActiveAtomic.value.store(false, ordering: .relaxed)
             default:
                 ()
             }
@@ -70,7 +72,7 @@ private struct SocketChannelLifecycleManager {
     // isActiveAtomic needs to be injected as it's accessed from arbitrary threads and `SocketChannelLifecycleManager` is usually held mutable
     internal init(
         eventLoop: EventLoop,
-        isActiveAtomic: ManagedAtomic<Bool>,
+        isActiveAtomic: SharedFlag,
         supportReconnect: Bool
     ) {
         self.eventLoop = eventLoop
@@ -260,6 +262,14 @@ private struct SocketChannelLifecycleManager {
     }
 }
 
+final class SharedFlag: Sendable {
+    let value: Synchronization.Atomic<Bool>
+
+    init(_ initialValue: Bool) {
+        self.value = Synchronization.Atomic(initialValue)
+    }
+}
+
 /// The base class for all socket-based channels in NIO.
 ///
 /// There are many types of specialised socket-based channel in NIO. Each of these
@@ -291,7 +301,7 @@ class BaseSocketChannel<SocketType: BaseSocketProtocol>: SelectableChannel, Chan
     private let closePromise: EventLoopPromise<Void>
     internal let selectableEventLoop: SelectableEventLoop
     private let _offEventLoopLock = NIOLock()
-    private let isActiveAtomic: ManagedAtomic<Bool> = .init(false)
+    private let isActiveAtomic: SharedFlag = .init(false)
     // just a thread-safe way of having something to print about the socket from any thread
     internal let socketDescription: String
 
@@ -400,7 +410,7 @@ class BaseSocketChannel<SocketType: BaseSocketProtocol>: SelectableChannel, Chan
 
     // This is `Channel` API so must be thread-safe.
     public var isActive: Bool {
-        self.isActiveAtomic.load(ordering: .relaxed)
+        self.isActiveAtomic.value.load(ordering: .relaxed)
     }
 
     // This is `Channel` API so must be thread-safe.

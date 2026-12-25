@@ -12,9 +12,11 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes.
+
 #if !os(WASI)
 
-import Atomics
+import Synchronization
 import DequeModule
 import NIOConcurrencyHelpers
 import NIOCore
@@ -111,7 +113,7 @@ public final class NIOThreadPool {
     // Note: protected by 'lock'.
     @usableFromInline
     internal var _cancelledWorkIDs: Set<Int> = []
-    private let nextWorkID = ManagedAtomic(0)
+    private let nextWorkID = Synchronization.Atomic(0)
 
     public let numberOfThreads: Int
     private let canBeStopped: Bool
@@ -452,7 +454,7 @@ extension NIOThreadPool {
     /// - Returns: Result of the passed closure.
     @available(macOS 10.15, iOS 13, tvOS 13, watchOS 6, *)
     public func runIfActive<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
-        let workID = self.nextWorkID.loadThenWrappingIncrement(ordering: .relaxed)
+        let workID = self.nextWorkID.wrappingAdd(1, ordering: .relaxed).oldValue
 
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<T, Error>) in

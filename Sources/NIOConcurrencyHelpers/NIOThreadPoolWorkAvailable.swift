@@ -12,25 +12,9 @@
 //
 //===----------------------------------------------------------------------===//
 
-#if canImport(Darwin)
-import Darwin
-#elseif os(Windows)
-import ucrt
-import WinSDK
-#elseif canImport(Glibc)
-@preconcurrency import Glibc
-#elseif canImport(Musl)
-@preconcurrency import Musl
-#elseif canImport(Bionic)
-@preconcurrency import Bionic
-#elseif canImport(WASILibc)
-@preconcurrency import WASILibc
-#if canImport(wasi_pthread)
-import wasi_pthread
-#endif
-#else
-#error("The NIOThreadPoolWorkAvailable module was unable to identify your C library.")
-#endif
+// Changed by rule.codes: the lock is rule.codes' `Kernel.Thread`.
+
+internal import Kernel_Thread
 
 /// A specialized synchronization primitive for ``NIOThreadPool`` that uses
 /// `pthread_cond_signal` (wake-one) instead of `pthread_cond_broadcast` (wake-all)
@@ -48,41 +32,27 @@ package struct NIOThreadPoolWorkAvailable: @unchecked Sendable {
         @usableFromInline
         var workAvailable: Int
 
-        #if os(Windows)
-        @usableFromInline
-        let cond: UnsafeMutablePointer<CONDITION_VARIABLE> =
-            UnsafeMutablePointer.allocate(capacity: 1)
-        #elseif os(FreeBSD) || os(OpenBSD)
-        @usableFromInline
-        let cond: UnsafeMutablePointer<pthread_cond_t?> =
-            UnsafeMutablePointer.allocate(capacity: 1)
-        #elseif (compiler(<6.1) && !os(WASI)) || (compiler(>=6.1) && _runtime(_multithreaded))
-        @usableFromInline
-        let cond: UnsafeMutablePointer<pthread_cond_t> =
-            UnsafeMutablePointer.allocate(capacity: 1)
-        #endif
+        let condition = Kernel.Thread.Condition()
 
         @usableFromInline
         init() {
             self.lock = NIOLock()
             self.workAvailable = 0
-            #if os(Windows)
-            InitializeConditionVariable(self.cond)
-            #elseif (compiler(<6.1) && !os(WASI)) || (compiler(>=6.1) && _runtime(_multithreaded))
-            let err = pthread_cond_init(self.cond, nil)
-            precondition(err == 0, "\(#function) failed in pthread_cond_init with error \(err)")
-            #endif
         }
 
-        deinit {
-            #if os(Windows)
-            // condition variables do not need to be explicitly destroyed
-            self.cond.deallocate()
-            #elseif (compiler(<6.1) && !os(WASI)) || (compiler(>=6.1) && _runtime(_multithreaded))
-            let err = pthread_cond_destroy(self.cond)
-            precondition(err == 0, "\(#function) failed in pthread_cond_destroy with error \(err)")
-            self.cond.deallocate()
-            #endif
+        @usableFromInline
+        func wait() {
+            self.condition.wait(mutex: self.lock._storage.mutex)
+        }
+
+        @usableFromInline
+        func signalOne() {
+            self.condition.signal()
+        }
+
+        @usableFromInline
+        func broadcast() {
+            self.condition.broadcast()
         }
     }
 
@@ -143,18 +113,7 @@ package struct NIOThreadPoolWorkAvailable: @unchecked Sendable {
     ) -> Result {
         self._storage.lock.lock()
         while self._storage.workAvailable <= 0 {
-            self._storage.lock.withLockPrimitive { mutex in
-                #if os(Windows)
-                let ok = SleepConditionVariableSRW(self._storage.cond, mutex, INFINITE, 0)
-                precondition(
-                    ok,
-                    "\(#function) failed in SleepConditionVariableSRW with error \(GetLastError())"
-                )
-                #elseif (compiler(<6.1) && !os(WASI)) || (compiler(>=6.1) && _runtime(_multithreaded))
-                let err = pthread_cond_wait(self._storage.cond, mutex)
-                precondition(err == 0, "\(#function) failed in pthread_cond_wait with error \(err)")
-                #endif
-            }
+            self._storage.wait()
         }
         let (workDelta, signal, result) = body()
         self._storage.workAvailable += workDelta
@@ -169,19 +128,9 @@ package struct NIOThreadPoolWorkAvailable: @unchecked Sendable {
         case .none:
             break
         case .signalOne:
-            #if os(Windows)
-            WakeConditionVariable(self._storage.cond)
-            #elseif (compiler(<6.1) && !os(WASI)) || (compiler(>=6.1) && _runtime(_multithreaded))
-            let err = pthread_cond_signal(self._storage.cond)
-            precondition(err == 0, "\(#function) failed in pthread_cond_signal with error \(err)")
-            #endif
+            self._storage.signalOne()
         case .broadcastAll:
-            #if os(Windows)
-            WakeAllConditionVariable(self._storage.cond)
-            #elseif (compiler(<6.1) && !os(WASI)) || (compiler(>=6.1) && _runtime(_multithreaded))
-            let err = pthread_cond_broadcast(self._storage.cond)
-            precondition(err == 0, "\(#function) failed in pthread_cond_broadcast with error \(err)")
-            #endif
+            self._storage.broadcast()
         }
     }
 }

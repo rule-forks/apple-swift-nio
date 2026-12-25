@@ -12,9 +12,10 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes.
+
 #if !os(WASI)
 
-import Atomics
 import Foundation
 import NIOConcurrencyHelpers
 import NIOCore

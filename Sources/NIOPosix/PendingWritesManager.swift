@@ -12,9 +12,11 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes.
+
 #if !os(WASI)
 
-import Atomics
+import Synchronization
 import CNIOLinux
 import CNIOOpenBSD
 import NIOCore
@@ -336,7 +338,7 @@ final class PendingStreamWritesManager: PendingWritesManager {
         low: 32 * 1024,
         high: 64 * 1024
     )
-    internal let channelWritabilityFlag = ManagedAtomic(true)
+    internal let channelWritabilityFlag = SharedFlag(true)
     internal var publishedWritability = true
 
     internal var writeSpinCount: UInt = 16
@@ -375,7 +377,7 @@ final class PendingStreamWritesManager: PendingWritesManager {
         self.state.append(PendingStreamWrite(data: data, promise: promise))
 
         if self.state.bytes > waterMark.high
-            && channelWritabilityFlag.compareExchange(expected: true, desired: false, ordering: .relaxed).exchanged
+            && channelWritabilityFlag.value.compareExchange(expected: true, desired: false, ordering: .relaxed).exchanged
         {
             // Returns false to signal the Channel became non-writable and we need to notify the user.
             self.publishedWritability = false
@@ -427,7 +429,7 @@ final class PendingStreamWritesManager: PendingWritesManager {
         let (promise, result) = self.state.didWrite(itemCount: itemCount, result: result)
 
         if self.state.bytes < waterMark.low {
-            channelWritabilityFlag.store(true, ordering: .relaxed)
+            channelWritabilityFlag.value.store(true, ordering: .relaxed)
         }
 
         promise?.succeed(())
@@ -623,7 +625,7 @@ internal protocol PendingWritesManager: AnyObject {
     var isFlushPending: Bool { get }
     var writeSpinCount: UInt { get }
     var currentBestWriteMechanism: WriteMechanism { get }
-    var channelWritabilityFlag: ManagedAtomic<Bool> { get }
+    var channelWritabilityFlag: SharedFlag { get }
 
     /// Represents the writability state the last time we published a writability change to the `Channel`.
     /// This is used in `triggerWriteOperations` to determine whether we need to trigger a writability
@@ -646,7 +648,7 @@ internal enum CloseState {
 extension PendingWritesManager {
     // This is called from `Channel` API so must be thread-safe.
     var isWritable: Bool {
-        self.channelWritabilityFlag.load(ordering: .relaxed)
+        self.channelWritabilityFlag.value.load(ordering: .relaxed)
     }
 
     internal func triggerWriteOperations(
@@ -692,7 +694,7 @@ extension PendingWritesManager {
 extension PendingStreamWritesManager: CustomStringConvertible {
     var description: String {
         "PendingStreamWritesManager { isFlushPending: \(self.isFlushPending), "
-            + "writabilityFlag: \(self.channelWritabilityFlag.load(ordering: .relaxed))), state: \(self.state) }"
+            + "writabilityFlag: \(self.channelWritabilityFlag.value.load(ordering: .relaxed))), state: \(self.state) }"
     }
 }
 #endif  // !os(WASI)

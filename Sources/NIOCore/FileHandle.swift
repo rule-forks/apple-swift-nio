@@ -12,7 +12,9 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Atomics
+// Changed by rule.codes.
+
+import Synchronization
 
 #if os(Windows)
 import ucrt
@@ -37,13 +39,9 @@ public typealias NIOPOSIXFileMode = CInt
 public typealias NIOPOSIXFileMode = mode_t
 #endif
 
-#if arch(x86_64) || arch(arm64)
-// 64 bit architectures
 typealias OneUInt32 = UInt32
 typealias TwoUInt32s = UInt64
 
-// Now we need to make `UInt64` match `DoubleWord`'s API but we can't use a custom
-// type because we need special support by the `swift-atomics` package.
 extension UInt64 {
     fileprivate init(first: UInt32, second: UInt32) {
         self = UInt64(first) << 32 | UInt64(second)
@@ -67,16 +65,6 @@ extension UInt64 {
         }
     }
 }
-#elseif arch(arm) || arch(i386) || arch(arm64_32) || arch(wasm32)
-// 32 bit architectures
-// Note: for testing purposes you can also use these defines for 64 bit platforms, they'll just consume twice as
-// much space, nothing else will go bad.
-typealias OneUInt32 = UInt
-typealias TwoUInt32s = DoubleWord
-#else
-#error("Unknown architecture")
-#endif
-
 internal struct FileDescriptorState {
     private static let closedValue: OneUInt32 = 0xdead
     private static let inUseValue: OneUInt32 = 0xbeef
@@ -148,7 +136,7 @@ internal struct FileDescriptorState {
 ///         multiple times, it will throw `IOError(errorCode: EBUSY)` for the second access.
 public final class NIOFileHandle: FileDescriptor & Sendable {
     private static let descriptorClosed: CInt = CInt.min
-    private let descriptor: UnsafeAtomic<TwoUInt32s>
+    private let descriptor: Synchronization.Atomic<TwoUInt32s>
 
     public var isOpen: Bool {
         FileDescriptorState(
@@ -191,15 +179,14 @@ public final class NIOFileHandle: FileDescriptor & Sendable {
     /// Create a `NIOFileHandle` taking ownership of `descriptor`. You must call `NIOFileHandle.close` or `NIOFileHandle.takeDescriptorOwnership` before
     /// this object can be safely released.
     public init(_deprecatedTakingOwnershipOfDescriptor descriptor: CInt) {
-        self.descriptor = UnsafeAtomic.create(FileDescriptorState(descriptor: descriptor).rawValue)
+        self.descriptor = Synchronization.Atomic(FileDescriptorState(descriptor: descriptor).rawValue)
     }
 
     deinit {
         assert(
             !self.isOpen,
-            "leaked open NIOFileHandle(descriptor: \(self.descriptor)). Call `close()` to close or `takeDescriptorOwnership()` to take ownership and close by some other means."
+            "leaked open NIOFileHandle(\(self.description)). Call `close()` to close or `takeDescriptorOwnership()` to take ownership and close by some other means."
         )
-        self.descriptor.destroy()
     }
 
     #if !os(WASI)

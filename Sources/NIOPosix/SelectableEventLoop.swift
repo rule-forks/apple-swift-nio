@@ -12,9 +12,11 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes.
+
 #if !os(WASI)
 
-import Atomics
+import Synchronization
 import CNIOPosix
 import DequeModule
 import Dispatch
@@ -141,7 +143,7 @@ internal final class SelectableEventLoop: EventLoop, @unchecked Sendable {
     // This may only be read/written while holding the _tasksLock.
     internal var _pendingTaskPop = false
     @usableFromInline
-    internal let scheduledTaskCounter = ManagedAtomic<UInt64>(0)
+    internal let scheduledTaskCounter = Synchronization.Atomic<UInt64>(0)
     @usableFromInline
     internal var _scheduledTasks = PriorityQueue<ScheduledTask>()
     @usableFromInline
@@ -387,7 +389,7 @@ internal final class SelectableEventLoop: EventLoop, @unchecked Sendable {
         task: @escaping () throws -> T
     ) -> (ScheduledTask, Scheduled<T>) {
         let task = ScheduledTask(
-            id: self.scheduledTaskCounter.loadThenWrappingIncrement(ordering: .relaxed),
+            id: self.scheduledTaskCounter.wrappingAdd(1, ordering: .relaxed).oldValue,
             {
                 do {
                     promise.assumeIsolatedUnsafeUnchecked().succeed(try task())
@@ -473,7 +475,7 @@ internal final class SelectableEventLoop: EventLoop, @unchecked Sendable {
         at deadline: NIODeadline,
         handler: some NIOScheduledCallbackHandler
     ) throws -> NIOScheduledCallback {
-        let taskID = self.scheduledTaskCounter.loadThenWrappingIncrement(ordering: .relaxed)
+        let taskID = self.scheduledTaskCounter.wrappingAdd(1, ordering: .relaxed).oldValue
         let task = ScheduledTask(id: taskID, handler, deadline)
         try self._scheduleIsolated0(.scheduled(task))
         return NIOScheduledCallback(self, id: taskID)
@@ -1183,7 +1185,7 @@ extension SelectableEventLoop {
         at deadline: NIODeadline,
         handler: some NIOScheduledCallbackHandler
     ) throws -> NIOScheduledCallback {
-        let taskID = self.scheduledTaskCounter.loadThenWrappingIncrement(ordering: .relaxed)
+        let taskID = self.scheduledTaskCounter.wrappingAdd(1, ordering: .relaxed).oldValue
         let task = ScheduledTask(id: taskID, handler, deadline)
         try self._schedule0(.scheduled(task))
         return NIOScheduledCallback(self, id: taskID)
@@ -1210,7 +1212,7 @@ extension SelectableEventLoop {
 @usableFromInline
 struct SelectableEventLoopUniqueID: Sendable {
     @usableFromInline
-    static let _nextGroupID = ManagedAtomic<UInt64>(1)  // DO NOT MAKE THIS 0.
+    static let _nextGroupID = Synchronization.Atomic<UInt64>(1)
 
     @usableFromInline
     var _loopID: UInt32
@@ -1235,7 +1237,7 @@ struct SelectableEventLoopUniqueID: Sendable {
     }
 
     static func makeNextGroup() -> Self {
-        let groupID = Self._nextGroupID.loadThenWrappingIncrement(ordering: .relaxed)
+        let groupID = Self._nextGroupID.wrappingAdd(1, ordering: .relaxed).oldValue
 
         // If we're crashing just below, we created more 2^32 ELGs -- unlikely.
         return Self(_loopID: 1, groupID: UInt32(groupID))

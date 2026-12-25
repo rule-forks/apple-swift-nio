@@ -12,7 +12,9 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Atomics
+// Changed by rule.codes.
+
+import Synchronization
 import NIOConcurrencyHelpers
 import NIOCore
 
@@ -25,23 +27,23 @@ import NIOCore
 /// - Note: Contrary to most `ChannelHandler`s, all of `EventCounterHandler`'s API is thread-safe meaning that you can
 ///         query the events received from any thread.
 public final class EventCounterHandler: Sendable {
-    private let _channelRegisteredCalls = ManagedAtomic<Int>(0)
-    private let _channelUnregisteredCalls = ManagedAtomic<Int>(0)
-    private let _channelActiveCalls = ManagedAtomic<Int>(0)
-    private let _channelInactiveCalls = ManagedAtomic<Int>(0)
-    private let _channelReadCalls = ManagedAtomic<Int>(0)
-    private let _channelReadCompleteCalls = ManagedAtomic<Int>(0)
-    private let _channelWritabilityChangedCalls = ManagedAtomic<Int>(0)
-    private let _userInboundEventTriggeredCalls = ManagedAtomic<Int>(0)
-    private let _errorCaughtCalls = ManagedAtomic<Int>(0)
-    private let _registerCalls = ManagedAtomic<Int>(0)
-    private let _bindCalls = ManagedAtomic<Int>(0)
-    private let _connectCalls = ManagedAtomic<Int>(0)
-    private let _writeCalls = ManagedAtomic<Int>(0)
-    private let _flushCalls = ManagedAtomic<Int>(0)
-    private let _readCalls = ManagedAtomic<Int>(0)
-    private let _closeCalls = ManagedAtomic<Int>(0)
-    private let _triggerUserOutboundEventCalls = ManagedAtomic<Int>(0)
+    private let _channelRegisteredCalls = Synchronization.Atomic<Int>(0)
+    private let _channelUnregisteredCalls = Synchronization.Atomic<Int>(0)
+    private let _channelActiveCalls = Synchronization.Atomic<Int>(0)
+    private let _channelInactiveCalls = Synchronization.Atomic<Int>(0)
+    private let _channelReadCalls = Synchronization.Atomic<Int>(0)
+    private let _channelReadCompleteCalls = Synchronization.Atomic<Int>(0)
+    private let _channelWritabilityChangedCalls = Synchronization.Atomic<Int>(0)
+    private let _userInboundEventTriggeredCalls = Synchronization.Atomic<Int>(0)
+    private let _errorCaughtCalls = Synchronization.Atomic<Int>(0)
+    private let _registerCalls = Synchronization.Atomic<Int>(0)
+    private let _bindCalls = Synchronization.Atomic<Int>(0)
+    private let _connectCalls = Synchronization.Atomic<Int>(0)
+    private let _writeCalls = Synchronization.Atomic<Int>(0)
+    private let _flushCalls = Synchronization.Atomic<Int>(0)
+    private let _readCalls = Synchronization.Atomic<Int>(0)
+    private let _closeCalls = Synchronization.Atomic<Int>(0)
+    private let _triggerUserOutboundEventCalls = Synchronization.Atomic<Int>(0)
 
     public init() {}
 }
@@ -265,103 +267,103 @@ extension EventCounterHandler: ChannelDuplexHandler {
 
     /// @see: `_ChannelInboundHandler.channelRegistered`
     public func channelRegistered(context: ChannelHandlerContext) {
-        self._channelRegisteredCalls.wrappingIncrement(ordering: .relaxed)
+        self._channelRegisteredCalls.wrappingAdd(1, ordering: .relaxed)
         context.fireChannelRegistered()
     }
 
     /// @see: `_ChannelInboundHandler.channelUnregistered`
     public func channelUnregistered(context: ChannelHandlerContext) {
-        self._channelUnregisteredCalls.wrappingIncrement(ordering: .relaxed)
+        self._channelUnregisteredCalls.wrappingAdd(1, ordering: .relaxed)
         context.fireChannelUnregistered()
     }
 
     /// @see: `_ChannelInboundHandler.channelActive`
     public func channelActive(context: ChannelHandlerContext) {
-        self._channelActiveCalls.wrappingIncrement(ordering: .relaxed)
+        self._channelActiveCalls.wrappingAdd(1, ordering: .relaxed)
         context.fireChannelActive()
     }
 
     /// @see: `_ChannelInboundHandler.channelInactive`
     public func channelInactive(context: ChannelHandlerContext) {
-        self._channelInactiveCalls.wrappingIncrement(ordering: .relaxed)
+        self._channelInactiveCalls.wrappingAdd(1, ordering: .relaxed)
         context.fireChannelInactive()
     }
 
     /// @see: `_ChannelInboundHandler.channelRead`
     public func channelRead(context: ChannelHandlerContext, data: NIOAny) {
-        self._channelReadCalls.wrappingIncrement(ordering: .relaxed)
+        self._channelReadCalls.wrappingAdd(1, ordering: .relaxed)
         context.fireChannelRead(data)
     }
 
     /// @see: `_ChannelInboundHandler.channelReadComplete`
     public func channelReadComplete(context: ChannelHandlerContext) {
-        self._channelReadCompleteCalls.wrappingIncrement(ordering: .relaxed)
+        self._channelReadCompleteCalls.wrappingAdd(1, ordering: .relaxed)
         context.fireChannelReadComplete()
     }
 
     /// @see: `_ChannelInboundHandler.channelWritabilityChanged`
     public func channelWritabilityChanged(context: ChannelHandlerContext) {
-        self._channelWritabilityChangedCalls.wrappingIncrement(ordering: .relaxed)
+        self._channelWritabilityChangedCalls.wrappingAdd(1, ordering: .relaxed)
         context.fireChannelWritabilityChanged()
     }
 
     /// @see: `_ChannelInboundHandler.userInboundEventTriggered`
     public func userInboundEventTriggered(context: ChannelHandlerContext, event: Any) {
-        self._userInboundEventTriggeredCalls.wrappingIncrement(ordering: .relaxed)
+        self._userInboundEventTriggeredCalls.wrappingAdd(1, ordering: .relaxed)
         context.fireUserInboundEventTriggered(event)
     }
 
     /// @see: `_ChannelInboundHandler.errorCaught`
     public func errorCaught(context: ChannelHandlerContext, error: Error) {
-        self._errorCaughtCalls.wrappingIncrement(ordering: .relaxed)
+        self._errorCaughtCalls.wrappingAdd(1, ordering: .relaxed)
         context.fireErrorCaught(error)
     }
 
     /// @see: `_ChannelOutboundHandler.register`
     public func register(context: ChannelHandlerContext, promise: EventLoopPromise<Void>?) {
-        self._registerCalls.wrappingIncrement(ordering: .relaxed)
+        self._registerCalls.wrappingAdd(1, ordering: .relaxed)
         context.register(promise: promise)
     }
 
     /// @see: `_ChannelOutboundHandler.bind`
     public func bind(context: ChannelHandlerContext, to: SocketAddress, promise: EventLoopPromise<Void>?) {
-        self._bindCalls.wrappingIncrement(ordering: .relaxed)
+        self._bindCalls.wrappingAdd(1, ordering: .relaxed)
         context.bind(to: to, promise: promise)
     }
 
     /// @see: `_ChannelOutboundHandler.connect`
     public func connect(context: ChannelHandlerContext, to: SocketAddress, promise: EventLoopPromise<Void>?) {
-        self._connectCalls.wrappingIncrement(ordering: .relaxed)
+        self._connectCalls.wrappingAdd(1, ordering: .relaxed)
         context.connect(to: to, promise: promise)
     }
 
     /// @see: `_ChannelOutboundHandler.write`
     public func write(context: ChannelHandlerContext, data: NIOAny, promise: EventLoopPromise<Void>?) {
-        self._writeCalls.wrappingIncrement(ordering: .relaxed)
+        self._writeCalls.wrappingAdd(1, ordering: .relaxed)
         context.write(data, promise: promise)
     }
 
     /// @see: `_ChannelOutboundHandler.flush`
     public func flush(context: ChannelHandlerContext) {
-        self._flushCalls.wrappingIncrement(ordering: .relaxed)
+        self._flushCalls.wrappingAdd(1, ordering: .relaxed)
         context.flush()
     }
 
     /// @see: `_ChannelOutboundHandler.read`
     public func read(context: ChannelHandlerContext) {
-        self._readCalls.wrappingIncrement(ordering: .relaxed)
+        self._readCalls.wrappingAdd(1, ordering: .relaxed)
         context.read()
     }
 
     /// @see: `_ChannelOutboundHandler.close`
     public func close(context: ChannelHandlerContext, mode: CloseMode, promise: EventLoopPromise<Void>?) {
-        self._closeCalls.wrappingIncrement(ordering: .relaxed)
+        self._closeCalls.wrappingAdd(1, ordering: .relaxed)
         context.close(mode: mode, promise: promise)
     }
 
     /// @see: `_ChannelOutboundHandler.triggerUserOutboundEvent`
     public func triggerUserOutboundEvent(context: ChannelHandlerContext, event: Any, promise: EventLoopPromise<Void>?) {
-        self._triggerUserOutboundEventCalls.wrappingIncrement(ordering: .relaxed)
+        self._triggerUserOutboundEventCalls.wrappingAdd(1, ordering: .relaxed)
         context.triggerUserOutboundEvent(event, promise: promise)
     }
 }

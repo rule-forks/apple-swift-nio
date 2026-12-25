@@ -12,16 +12,18 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Atomics
+// Changed by rule.codes.
+
+import Synchronization
 import DequeModule
 import NIOCore
 
-private struct NoOpDelegate: NIOAsyncWriterSinkDelegate, @unchecked Sendable {
+private final class NoOpDelegate: NIOAsyncWriterSinkDelegate, @unchecked Sendable {
     typealias Element = Int
-    let counter = ManagedAtomic(0)
+    let counter = Synchronization.Atomic(0)
 
     func didYield(contentsOf sequence: Deque<Int>) {
-        counter.wrappingIncrement(by: sequence.count, ordering: .relaxed)
+        counter.wrappingAdd(sequence.count, ordering: .relaxed)
     }
 
     func didTerminate(error: Error?) {}

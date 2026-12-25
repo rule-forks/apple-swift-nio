@@ -12,7 +12,9 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Atomics
+// Changed by rule.codes.
+
+import Synchronization
 
 #if canImport(Darwin)
 import Darwin
@@ -142,12 +144,12 @@ extension NIOSingletons {
 }
 
 // DO NOT TOUCH THESE DIRECTLY, use `userSetSingletonThreadCount` and `getTrustworthyThreadCount`.
-private let globalRawSuggestedLoopCount = ManagedAtomic(0)
-private let globalRawSuggestedBlockingThreadCount = ManagedAtomic(0)
-private let globalRawSingletonsEnabled = ManagedAtomic(0)
+private let globalRawSuggestedLoopCount = Synchronization.Atomic<Int>(0)
+private let globalRawSuggestedBlockingThreadCount = Synchronization.Atomic<Int>(0)
+private let globalRawSingletonsEnabled = Synchronization.Atomic<Int>(0)
 
 extension NIOSingletons {
-    private static func userSetSingletonThreadCount(rawStorage: ManagedAtomic<Int>, userValue: Int) {
+    private static func userSetSingletonThreadCount(rawStorage: borrowing Synchronization.Atomic<Int>, userValue: Int) {
         precondition(userValue > 0, "illegal value: needs to be strictly positive")
 
         // The user is trying to set it. We can only do this if the value is at 0 and we will set the
@@ -176,7 +178,7 @@ extension NIOSingletons {
         )
     }
 
-    private static func getTrustworthyThreadCount(rawStorage: ManagedAtomic<Int>, environmentVariable: String) -> Int {
+    private static func getTrustworthyThreadCount(rawStorage: borrowing Synchronization.Atomic<Int>, environmentVariable: String) -> Int {
         let returnedValueUnchecked: Int
 
         let rawSuggestion = rawStorage.load(ordering: .relaxed)

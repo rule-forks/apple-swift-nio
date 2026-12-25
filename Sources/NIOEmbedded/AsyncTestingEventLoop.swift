@@ -12,8 +12,10 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes.
+
 #if canImport(Dispatch)
-import Atomics
+import Synchronization
 
 #if canImport(Darwin)
 import Dispatch
@@ -68,7 +70,7 @@ public final class NIOAsyncTestingEventLoop: EventLoop, @unchecked Sendable {
 
     /// The current "time" for this event loop. This is an amount in nanoseconds.
     /// As we need to access this from any thread, we store this as an atomic.
-    private let _now = ManagedAtomic<UInt64>(0)
+    private let _now = Synchronization.Atomic<UInt64>(0)
 
     /// The current "time" for this event loop. This is an amount in nanoseconds.
     public var now: NIODeadline {
@@ -88,7 +90,7 @@ public final class NIOAsyncTestingEventLoop: EventLoop, @unchecked Sendable {
     // arbitrary threads. This is required by the EventLoop protocol and cannot be avoided.
     // Specifically, Scheduled<T> creation requires us to be able to define the cancellation
     // operation, so the task ID has to be created early.
-    private let scheduledTaskCounter = ManagedAtomic<UInt64>(0)
+    private let scheduledTaskCounter = Synchronization.Atomic<UInt64>(0)
     private var scheduledTasks = PriorityQueue<EmbeddedScheduledTask>()
 
     /// Keep track of where promises are allocated to ensure we can identify their source if they leak.
@@ -104,8 +106,8 @@ public final class NIOAsyncTestingEventLoop: EventLoop, @unchecked Sendable {
     /// The queue on which we run all our operations.
     private let queue = DispatchQueue(label: "io.swiftnio.AsyncEmbeddedEventLoop")
 
-    private enum State: Int, AtomicValue { case open, closing, closed }
-    private let state = ManagedAtomic(State.open)
+    private enum State: Int, AtomicRepresentable { case open, closing, closed }
+    private let state = Synchronization.Atomic(State.open)
 
     // This function must only be called on queue.
     private func nextTaskNumber() -> UInt64 {
@@ -402,7 +404,7 @@ public final class NIOAsyncTestingEventLoop: EventLoop, @unchecked Sendable {
         // Call directly to insertTask. That function has a thread-safety check, and
         // the rest of this method is using thread-safe operations so we don't
         // need any extra debug-mode checking here.
-        let taskID = self.scheduledTaskCounter.loadThenWrappingIncrement(ordering: .relaxed)
+        let taskID = self.scheduledTaskCounter.wrappingAdd(1, ordering: .relaxed).oldValue
         self.insertTask(
             taskID: taskID,
             deadline: self.now,
@@ -416,7 +418,7 @@ public final class NIOAsyncTestingEventLoop: EventLoop, @unchecked Sendable {
         // the rest of this method is using thread-safe operations so we don't
         // need any extra debug-mode checking here.
         let promise = self.makePromise(of: T.self)
-        let taskID = self.scheduledTaskCounter.loadThenWrappingIncrement(ordering: .relaxed)
+        let taskID = self.scheduledTaskCounter.wrappingAdd(1, ordering: .relaxed).oldValue
         self.insertTask(
             taskID: taskID,
             deadline: self.now,
@@ -480,7 +482,7 @@ public final class NIOAsyncTestingEventLoop: EventLoop, @unchecked Sendable {
             return .returnImmediately(Scheduled(promise: promise, cancellationTask: {}))
         }
 
-        let taskID = self.scheduledTaskCounter.loadThenWrappingIncrement(ordering: .relaxed)
+        let taskID = self.scheduledTaskCounter.wrappingAdd(1, ordering: .relaxed).oldValue
 
         let scheduled = Scheduled(
             promise: promise,

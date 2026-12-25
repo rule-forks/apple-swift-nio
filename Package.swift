@@ -1,5 +1,5 @@
-// swift-tools-version:6.1
-//===----------------------------------------------------------------------===//
+// swift-tools-version:6.4
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the SwiftNIO open source project
 //
@@ -11,10 +11,15 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
+
+// Changed by rule.codes.
 
 import PackageDescription
 
+let kernelThread: PackageDescription.Target.Dependency = .product(name: "Kernel Thread", package: "kernel")
+let base64: PackageDescription.Target.Dependency = .product(name: "IETF RFC 4648", package: "ietf-rfc-4648")
+let byte: PackageDescription.Target.Dependency = .product(name: "Byte", package: "byte")
 let swiftAtomics: PackageDescription.Target.Dependency = .product(name: "Atomics", package: "swift-atomics")
 let swiftCollections: PackageDescription.Target.Dependency = .product(name: "DequeModule", package: "swift-collections")
 let swiftSystem: PackageDescription.Target.Dependency = .product(name: "SystemPackage", package: "swift-system")
@@ -35,13 +40,14 @@ let swiftSettings: [SwiftSetting] = [
 // Foundation will be linked. This is, however, strictly better than unconditionally adding the
 // resource.
 #if canImport(Darwin)
-let includePrivacyManifest = true
+    let includePrivacyManifest = true
 #else
-let includePrivacyManifest = false
+    let includePrivacyManifest = false
 #endif
 
 let package = Package(
     name: "swift-nio",
+    platforms: [.macOS(.v27), .iOS(.v27), .tvOS(.v27), .watchOS(.v27), .visionOS(.v27)],
     products: [
         .library(name: "NIOCore", targets: ["NIOCore"]),
         .library(name: "NIO", targets: ["NIO"]),
@@ -74,7 +80,6 @@ let package = Package(
                 "CNIOWASI",
                 "_NIODataStructures",
                 swiftCollections,
-                swiftAtomics,
             ],
             exclude: ["CMakeLists.txt"],
             swiftSettings: swiftSettings
@@ -86,6 +91,7 @@ let package = Package(
         ),
         .target(
             name: "_NIOBase64",
+            dependencies: [byte, base64],
             exclude: ["CMakeLists.txt"],
             swiftSettings: swiftSettings
         ),
@@ -95,7 +101,6 @@ let package = Package(
                 "NIOCore",
                 "NIOConcurrencyHelpers",
                 "_NIODataStructures",
-                swiftAtomics,
                 swiftCollections,
             ],
             exclude: ["CMakeLists.txt"],
@@ -112,7 +117,6 @@ let package = Package(
                 "NIOCore",
                 "_NIODataStructures",
                 "CNIOPosix",
-                swiftAtomics,
             ],
             exclude: includePrivacyManifest ? ["CMakeLists.txt"] : ["CMakeLists.txt", "PrivacyInfo.xcprivacy"],
             resources: includePrivacyManifest ? [.copy("PrivacyInfo.xcprivacy")] : [],
@@ -214,7 +218,8 @@ let package = Package(
         .target(
             name: "NIOConcurrencyHelpers",
             dependencies: [
-                "CNIOAtomics"
+                .target(name: "CNIOAtomics"),
+                kernelThread,
             ],
             exclude: ["CMakeLists.txt"],
             swiftSettings: swiftSettings
@@ -268,7 +273,6 @@ let package = Package(
                 "NIOCore",
                 "NIOEmbedded",
                 "NIOHTTP1",
-                swiftAtomics,
             ],
             exclude: ["CMakeLists.txt"],
             swiftSettings: swiftSettings
@@ -281,7 +285,6 @@ let package = Package(
                 "CNIOLinux",
                 "CNIODarwin",
                 "CNIOWindows",
-                swiftAtomics,
                 swiftCollections,
                 swiftSystem,
             ],
@@ -311,7 +314,6 @@ let package = Package(
                 "CNIOLinux",
                 "CNIODarwin",
                 "CNIOWindows",
-                swiftAtomics,
                 swiftCollections,
                 swiftSystem,
             ],
@@ -509,6 +511,7 @@ let package = Package(
         .testTarget(
             name: "NIOEmbeddedTests",
             dependencies: [
+                swiftAtomics,
                 "NIOConcurrencyHelpers",
                 "NIOCore",
                 "NIOEmbedded",
@@ -518,6 +521,7 @@ let package = Package(
         .testTarget(
             name: "NIOPosixTests",
             dependencies: [
+                swiftAtomics,
                 "NIOPosix",
                 "NIOCore",
                 "NIOFoundationCompat",
@@ -650,19 +654,15 @@ let package = Package(
     ]
 )
 
-if Context.environment["SWIFTCI_USE_LOCAL_DEPS"] == nil {
-    package.dependencies += [
-        .package(url: "https://github.com/apple/swift-atomics.git", from: "1.1.0"),
-        .package(url: "https://github.com/apple/swift-collections.git", from: "1.1.0"),
-        .package(url: "https://github.com/apple/swift-system.git", from: "1.4.0"),
-    ]
-} else {
-    package.dependencies += [
-        .package(path: "../swift-atomics"),
-        .package(path: "../swift-collections"),
-        .package(path: "../swift-system"),
-    ]
-}
+package.dependencies += [
+    .package(url: "https://github.com/rule-codes/byte", branch: "main"),
+    .package(url: "https://github.com/rule-codes/ietf-rfc-4648", branch: "main"),
+    .package(url: "https://github.com/rule-codes/kernel", branch: "main"),
+    // Only the tests use it.
+    .package(url: "https://github.com/rule-forks/swift-atomics", branch: "main"),
+    .package(url: "https://github.com/rule-forks/swift-collections", branch: "main"),
+    .package(url: "https://github.com/apple/swift-system.git", from: "1.4.0"),
+]
 
 // ---    STANDARD CROSS-REPO SETTINGS DO NOT EDIT   --- //
 for target in package.targets {
@@ -672,8 +672,10 @@ for target in package.targets {
         // https://github.com/swiftlang/swift-evolution/blob/main/proposals/0444-member-import-visibility.md
         settings.append(.enableUpcomingFeature("MemberImportVisibility"))
         target.swiftSettings = settings
+
     case .macro, .plugin, .system, .binary:
         ()  // not applicable
+
     @unknown default:
         ()  // we don't know what to do here, do nothing
     }

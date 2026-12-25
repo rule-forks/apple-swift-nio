@@ -12,9 +12,11 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes.
+
 #if !os(WASI)
 
-import Atomics
+import Synchronization
 import CNIOPosix
 import NIOConcurrencyHelpers
 import NIOCore
@@ -75,7 +77,7 @@ public final class MultiThreadedEventLoopGroup: EventLoopGroup {
     }
 
     private let myGroupID: Int
-    private let index = ManagedAtomic<Int>(0)
+    private let index = Synchronization.Atomic<Int>(0)
     private var eventLoops: [SelectableEventLoop]
     private let shutdownLock: NIOLock = NIOLock()
     private let threadNamePrefix: String
@@ -363,7 +365,7 @@ public final class MultiThreadedEventLoopGroup: EventLoopGroup {
     }
 
     internal func nextSEL() -> SelectableEventLoop {
-        eventLoops[abs(index.loadThenWrappingIncrement(ordering: .relaxed) % eventLoops.count)]
+        eventLoops[abs(index.wrappingAdd(1, ordering: .relaxed).oldValue % eventLoops.count)]
     }
 
     /// Returns the current `EventLoop` if we are on an `EventLoop` of this `MultiThreadedEventLoopGroup` instance.

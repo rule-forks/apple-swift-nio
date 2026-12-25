@@ -104,3 +104,8 @@ This product contains a derivation of "TokenBucket.swift" from Swift Package Man
     * https://www.apache.org/licenses/LICENSE-2.0
   * HOMEPAGE:
     * https://github.com/swiftlang/swift-package-manager
+
+-------------------------------------------------------------------------------
+
+This is a fork of apple/swift-nio 2.106.1, changed by rule.codes. Its licence
+is in LICENSE-APACHE. Each changed file says that it was changed.

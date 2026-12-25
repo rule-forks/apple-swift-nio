@@ -12,6 +12,8 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes: the value is a property of the storage.
+
 /// Provides locked access to `Value`.
 ///
 /// - Note: ``NIOLockedValueBox`` has reference semantics and holds the `Value`
@@ -72,9 +74,7 @@ public struct NIOLockedValueBox<Value> {
         public func withValueAssumingLockIsAcquired<Result>(
             _ mutate: (_ value: inout Value) throws -> Result
         ) rethrows -> Result {
-            try self._storage.withUnsafeMutablePointerToHeader { value in
-                try mutate(&value.pointee)
-            }
+            try mutate(&self._storage.value)
         }
     }
 }

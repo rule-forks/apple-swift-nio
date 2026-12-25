@@ -12,9 +12,11 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes.
+
 #if !os(WASI)
 
-import Atomics
+import Synchronization
 import NIOCore
 
 private protocol SilenceWarning {
@@ -24,7 +26,7 @@ private protocol SilenceWarning {
 @available(macOS 14, *)
 extension SelectableEventLoop: SilenceWarning {}
 
-private let _haveWeTakenOverTheConcurrencyPool = ManagedAtomic(false)
+private let _haveWeTakenOverTheConcurrencyPool = Synchronization.Atomic(false)
 extension NIOSingletons {
     /// Install ``MultiThreadedEventLoopGroup/singleton`` as Swift Concurrency's global executor.
     ///
@@ -78,7 +80,7 @@ extension NIOSingletons {
         let concurrencyEnqueueGlobalHookPtr = dlsym(
             dlopen(nil, RTLD_NOW),
             "swift_task_enqueueGlobal_hook"
-        )?.assumingMemoryBound(to: UnsafeRawPointer?.AtomicRep.self)
+        )?.assumingMemoryBound(to: Synchronization.Atomic<UnsafeRawPointer?>.self)
         guard let concurrencyEnqueueGlobalHookPtr = concurrencyEnqueueGlobalHookPtr else {
             return false
         }
@@ -86,8 +88,6 @@ extension NIOSingletons {
         // We will use an atomic operation to swap the pointers aiming to protect against other code that attempts
         // to swap the pointer. This isn't guaranteed to work as we can't be sure that the other code will actually
         // use atomic compares and exchanges to. Nevertheless, we're doing our best.
-        let concurrencyEnqueueGlobalHookAtomic = UnsafeAtomic<UnsafeRawPointer?>(at: concurrencyEnqueueGlobalHookPtr)
-        // note: We don't need to destroy this atomic as we're borrowing the storage from `dlsym`.
 
         return withUnsafeTemporaryAllocation(
             of: ConcurrencyEnqueueGlobalHook.self,
@@ -113,7 +113,7 @@ extension NIOSingletons {
                 // Unsafe 4: We just pretend that we're the only ones in the world pulling this trick (or at least
                 // that the others also use a `compareExchange`)...
                 guard
-                    concurrencyEnqueueGlobalHookAtomic.compareExchange(
+                    concurrencyEnqueueGlobalHookPtr.pointee.compareExchange(
                         expected: nil,
                         desired: enqueueOnNIOPtr.pointee,
                         ordering: .relaxed
@@ -131,14 +131,5 @@ extension NIOSingletons {
         #endif
         #endif  // windows unimplemented
     }
-}
-
-// Workaround for https://github.com/apple/swift-nio/issues/2893
-extension Optional
-where
-    Wrapped: AtomicOptionalWrappable,
-    Wrapped.AtomicRepresentation.Value == Wrapped
-{
-    typealias AtomicRep = Wrapped.AtomicOptionalRepresentation
 }
 #endif  // !os(WASI)

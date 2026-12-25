@@ -12,9 +12,11 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes.
+
 #if !os(WASI)
 
-import Atomics
+import Synchronization
 import CNIODarwin
 import CNIOLinux
 import CNIOOpenBSD
@@ -423,7 +425,7 @@ final class PendingDatagramWritesManager: PendingWritesManager {
         low: 32 * 1024,
         high: 64 * 1024
     )
-    internal let channelWritabilityFlag = ManagedAtomic<Bool>(true)
+    internal let channelWritabilityFlag = SharedFlag(true)
     internal var publishedWritability = true
     internal var writeSpinCount: UInt = 16
     private(set) var isOpen = true
@@ -477,7 +479,7 @@ final class PendingDatagramWritesManager: PendingWritesManager {
         self.state.append(pendingWrite)
 
         if self.state.bytes > waterMark.high
-            && channelWritabilityFlag.compareExchange(expected: true, desired: false, ordering: .relaxed).exchanged
+            && channelWritabilityFlag.value.compareExchange(expected: true, desired: false, ordering: .relaxed).exchanged
         {
             // Returns false to signal the Channel became non-writable and we need to notify the user.
             self.publishedWritability = false
@@ -597,7 +599,7 @@ final class PendingDatagramWritesManager: PendingWritesManager {
         let (promise, result) = self.state.didWrite(data, messages: messages)
 
         if self.state.bytes < waterMark.low {
-            channelWritabilityFlag.store(true, ordering: .relaxed)
+            channelWritabilityFlag.value.store(true, ordering: .relaxed)
         }
 
         self.fulfillPromise(promise)

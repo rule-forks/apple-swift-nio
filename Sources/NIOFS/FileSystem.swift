@@ -12,7 +12,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Atomics
+// Changed by rule.codes.
+
 import NIOCore
 import NIOPosix
 import SystemPackage

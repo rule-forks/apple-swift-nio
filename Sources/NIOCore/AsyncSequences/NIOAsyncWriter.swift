@@ -12,13 +12,15 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Atomics
+// Changed by rule.codes.
+
+import Synchronization
 import DequeModule
 import NIOConcurrencyHelpers
 import _NIODataStructures
 
 @usableFromInline
-let _asyncWriterYieldIDCounter = ManagedAtomic<UInt64>(0)
+let _asyncWriterYieldIDCounter = Synchronization.Atomic<UInt64>(0)
 
 /// The delegate of the ``NIOAsyncWriter``. It is the consumer of the yielded writes to the ``NIOAsyncWriter``.
 /// Furthermore, the delegate gets informed when the ``NIOAsyncWriter`` terminated.
@@ -446,7 +448,7 @@ extension NIOAsyncWriter {
             func generateUniqueYieldID() -> YieldID {
                 // Using relaxed is fine here since we do not need any strict ordering just a
                 // unique ID for every yield.
-                .init(value: _asyncWriterYieldIDCounter.loadThenWrappingIncrement(ordering: .relaxed))
+                .init(value: _asyncWriterYieldIDCounter.wrappingAdd(1, ordering: .relaxed).oldValue)
             }
         }
 
