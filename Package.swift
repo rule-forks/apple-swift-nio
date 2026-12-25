@@ -544,6 +544,11 @@ let package = Package(
             swiftSettings: swiftSettings
         ),
         .testTarget(
+            name: "NIOLockMisuseTests",
+            dependencies: [.target(name: "NIOConcurrencyHelpers")],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
             name: "NIODataStructuresTests",
             dependencies: ["_NIODataStructures"],
             swiftSettings: swiftSettings
