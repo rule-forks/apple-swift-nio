@@ -20,12 +20,23 @@ This package declares version 27 for each Apple platform, because the packages b
 
 `_NIOBase64` refuses padding before the last group of four characters, such as `AA==AAAA`, which Apple's decoder accepts: RFC 4648 ends the data at the padding. No test of Apple's reaches this.
 
+`HTTPRequestDecoder` and `HTTPResponseDecoder` read with `rule-codes/ietf-rfc-9112` in place of llhttp, so llhttp's C module is gone:
+
+- missing `CNIOLLHTTP.*`: the parser of Apple's HTTP decoder, which no product offered
+
+The decoders follow RFC 9112 where Apple's differ. No test of Apple's reaches these cases.
+
+A request is refused when its line has two spaces after the method, or its target has `#` or a `%` that begins no encoding (RFC 9112 3.2, RFC 3986), and when an HTTP/1.0 request has `Transfer-Encoding` (RFC 9112 6.1). `a:80` outside `CONNECT` is an absolute target, as RFC 3986 makes it. A request whose transfer coding does not end in `chunked` fails without delivering its head.
+
+HTTP/1.2 and higher minor versions are read (RFC 9110 2.5). A field value comes without its trailing spaces and tabs (RFC 9112 5). A status code below 100 is refused. A successful response to `CONNECT` ends HTTP, so the bytes of the tunnel go to the left-over strategy and are not read as another response.
+
+Some malformed messages are reported with another `HTTPParserError` case, and most errors of a head once the head is whole.
+
 ## What is kept from swift-nio
 
 - `Sources/CNIOAtomics`: Apple's C atomics, under the deprecated `UnsafeAtomic`, `UnsafeEmbeddedAtomic`, `AtomicBox`, `Atomic` and `NIOAtomic`; rule.codes has no atomic cell of these shapes
 - `Sources/CNIODarwin`: declarations of the platform that NIO calls
 - `Sources/CNIOFreeBSD`: declarations of the platform that NIO calls
-- `Sources/CNIOLLHTTP`: the HTTP parser; a later step takes it over rule.codes
 - `Sources/CNIOLinux`: declarations of the platform that NIO calls
 - `Sources/CNIOOpenBSD`: declarations of the platform that NIO calls
 - `Sources/CNIOPosix`: declarations of the platform that NIO calls
@@ -40,7 +51,7 @@ This package declares version 27 for each Apple platform, because the packages b
 - `Sources/NIOFileSystem`: the re-export of the file system
 - `Sources/NIOFoundationCompat`: conversions of NIO types for Foundation
 - `Sources/NIOFoundationEssentialsCompat`: conversions of NIO types for Foundation
-- `Sources/NIOHTTP1`: the HTTP handlers and parser; a later step takes the parser over rule.codes
+- `Sources/NIOHTTP1`: NIO's HTTP types, handlers and encoders; a later step takes the encoders over rule.codes. `HTTPDecoder.swift` reads through `ietf-rfc-9112`
 - `Sources/NIOPosix`: the selector, sockets, resolver and threads; later steps take them over rule.codes
 - `Sources/NIOTLS`: NIO's handlers for protocol negotiation
 - `Sources/NIOTestUtils`: NIO's test helpers, over its own model

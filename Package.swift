@@ -20,6 +20,10 @@ import PackageDescription
 let kernelThread: PackageDescription.Target.Dependency = .product(name: "Kernel Thread", package: "kernel")
 let base64: PackageDescription.Target.Dependency = .product(name: "IETF RFC 4648", package: "ietf-rfc-4648")
 let byte: PackageDescription.Target.Dependency = .product(name: "Byte", package: "byte")
+let cardinal: PackageDescription.Target.Dependency = .product(name: "Cardinal", package: "cardinal")
+let stream: PackageDescription.Target.Dependency = .product(name: "Stream", package: "stream")
+let http: PackageDescription.Target.Dependency = .product(name: "IETF RFC 9110", package: "ietf-rfc-9110")
+let httpMessages: PackageDescription.Target.Dependency = .product(name: "IETF RFC 9112", package: "ietf-rfc-9112")
 let swiftAtomics: PackageDescription.Target.Dependency = .product(name: "Atomics", package: "swift-atomics")
 let swiftCollections: PackageDescription.Target.Dependency = .product(name: "DequeModule", package: "swift-collections")
 let swiftSystem: PackageDescription.Target.Dependency = .product(name: "SystemPackage", package: "swift-system")
@@ -230,8 +234,12 @@ let package = Package(
                 .target(name: "NIO", condition: .when(platforms: historicalNIOPosixDependencyRequired)),
                 "NIOCore",
                 "NIOConcurrencyHelpers",
-                "CNIOLLHTTP",
                 swiftCollections,
+                byte,
+                cardinal,
+                stream,
+                http,
+                httpMessages,
             ],
             exclude: ["CMakeLists.txt"],
             swiftSettings: swiftSettings
@@ -247,14 +255,6 @@ let package = Package(
             ],
             exclude: ["CMakeLists.txt"],
             swiftSettings: swiftSettings
-        ),
-        .target(
-            name: "CNIOLLHTTP",
-            exclude: ["CMakeLists.txt"],
-            cSettings: [
-                .define("_GNU_SOURCE"),
-                .define("LLHTTP_STRICT_MODE"),
-            ]
         ),
         .target(
             name: "NIOTLS",
@@ -661,6 +661,10 @@ let package = Package(
 
 package.dependencies += [
     .package(url: "https://github.com/rule-codes/byte", branch: "main"),
+    .package(url: "https://github.com/rule-codes/cardinal", branch: "main"),
+    .package(url: "https://github.com/rule-codes/stream", branch: "main"),
+    .package(url: "https://github.com/rule-codes/ietf-rfc-9110", branch: "main"),
+    .package(url: "https://github.com/rule-codes/ietf-rfc-9112", branch: "main", traits: ["Coder"]),
     .package(url: "https://github.com/rule-codes/ietf-rfc-4648", branch: "main"),
     .package(url: "https://github.com/rule-codes/kernel", branch: "main"),
     // Only the tests use it.

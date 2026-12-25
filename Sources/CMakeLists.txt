@@ -15,7 +15,6 @@
 add_subdirectory(CNIOAtomics)
 add_subdirectory(CNIOPosix)
 add_subdirectory(CNIOLinux)
-add_subdirectory(CNIOLLHTTP)
 add_subdirectory(CNIODarwin)
 add_subdirectory(CNIOSHA1)
 add_subdirectory(CNIOOpenBSD)

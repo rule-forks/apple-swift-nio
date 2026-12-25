@@ -18,6 +18,7 @@ add_library(NIOHTTP1
   "HTTPEncoder.swift"
   "HTTPHeaderValidator.swift"
   "HTTPHeaders+Validation.swift"
+  "HTTPMessageReader.swift"
   "HTTPPipelineSetup.swift"
   "HTTPServerPipelineHandler.swift"
   "HTTPServerProtocolErrorHandler.swift"
@@ -33,20 +34,12 @@ add_library(NIOHTTP1
   "NIOTypedHTTPServerUpgraderStateMachine.swift"
 )
 
-# CNIOLLHTTP is only imported with `private import`, so it is linked privately. NIOHTTP1 is not built with
-# library evolution though, so its module file still requires CNIOLLHTTP's module to be loadable by clients:
-# forward the headers and module map (but not the archive) to them. Static builds still link the archive via
-# LINK_ONLY.
 target_link_libraries(NIOHTTP1
   PUBLIC
     $<$<PLATFORM_ID:Darwin,iOS,tvOS,watchOS,Linux,Android>:NIO>
     NIOCore
     NIOConcurrencyHelpers
-    SwiftCollections::DequeModule
-  PRIVATE
-    CNIOLLHTTP
-  INTERFACE
-    $<COMPILE_ONLY:CNIOLLHTTP>)
+    SwiftCollections::DequeModule)
 
 target_compile_options(NIOHTTP1 PRIVATE ${SWIFT_NIO_COMPILE_OPTIONS})
 target_compile_definitions(NIOHTTP1 PRIVATE $<$<NOT:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>>:DEBUG>)

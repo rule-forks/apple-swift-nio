@@ -35,15 +35,6 @@ This product is heavily influenced by Netty.
 
 ---
 
-This product contains NodeJS's llhttp.
-
-  * LICENSE (MIT):
-    * https://github.com/nodejs/llhttp/blob/1e1c5b43326494e97cf8244ff57475eb72a1b62c/LICENSE-MIT
-  * HOMEPAGE:
-    * https://github.com/nodejs/llhttp
-
----
-
 This product contains "cpp_magic.h" from Thomas Nixon & Jonathan Heathcote's uSHET
 
   * LICENSE (MIT):

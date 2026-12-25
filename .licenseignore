@@ -32,11 +32,6 @@ Dockerfile
 **/Dockerfile
 Snippets/*
 Sources/CNIOAtomics/src/cpp_magic.h
-Sources/CNIOLLHTTP/LICENSE
-Sources/CNIOLLHTTP/c_nio_api.c
-Sources/CNIOLLHTTP/c_nio_http.c
-Sources/CNIOLLHTTP/c_nio_llhttp.c
-Sources/CNIOLLHTTP/include/c_nio_llhttp.h
 Sources/CNIOSHA1/c_nio_sha1.c
 Sources/CNIOSHA1/include/CNIOSHA1.h
 dev/alloc-limits-from-test-output
