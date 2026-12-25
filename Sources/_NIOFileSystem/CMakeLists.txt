@@ -51,6 +51,7 @@ add_library(_NIOFileSystem
   "Internal/SystemFileHandle.swift"
   "Internal/Utilities.swift"
   "NIOFilePath.swift"
+  "NIOFileSystemSendableMetatype.swift"
   "OpenOptions.swift"
   "String+FileSystem.swift"
 )

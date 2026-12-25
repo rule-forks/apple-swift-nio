@@ -20,7 +20,7 @@ import NIOCore
 import struct WinSDK.socklen_t
 #endif
 
-protocol BaseSocketProtocol: CustomStringConvertible, SendableMetatype {
+protocol BaseSocketProtocol: CustomStringConvertible, _NIOPosixSendableMetatype {
     associatedtype SelectableType: Selectable
 
     var isOpen: Bool { get }

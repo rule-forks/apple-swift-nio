@@ -35,6 +35,7 @@ add_library(NIOPosix
   "LinuxCPUSet.swift"
   "LinuxUring.swift"
   "MultiThreadedEventLoopGroup.swift"
+  "NIOPosixSendableMetatype.swift"
   "NIORandomizedDNSResolver.swift"
   "NIOThreadPool.swift"
   "NonBlockingFileIO.swift"

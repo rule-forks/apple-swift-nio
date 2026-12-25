@@ -14,7 +14,7 @@
 
 // Exit tests are available on macOS, Linux, FreeBSD, OpenBSD, and Windows; see
 // https://github.com/swiftlang/swift-testing/blob/main/Sources/Testing/Testing.docc/exit-testing.md
-#if os(macOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Windows)
+#if compiler(>=6.2) && (os(macOS) || os(Linux) || os(FreeBSD) || os(OpenBSD) || os(Windows))
 import NIOCore
 import NIOPosix
 import Testing

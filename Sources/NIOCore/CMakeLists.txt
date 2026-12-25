@@ -67,6 +67,7 @@ add_library(NIOCore
   "MulticastChannel.swift"
   "NIOAny.swift"
   "NIOCloseOnErrorHandler.swift"
+  "NIOCoreSendableMetatype.swift"
   "NIODecodedAsyncSequence.swift"
   "NIOLoopBound.swift"
   "NIOPooledRecvBufferAllocator.swift"

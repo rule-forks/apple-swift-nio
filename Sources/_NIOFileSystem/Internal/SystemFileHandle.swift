@@ -703,72 +703,95 @@ extension SystemFileHandle.SendableView {
         to desiredPath: FilePath,
         exclusive: Bool
     ) -> Result<Void, FileSystemError> {
-        func linkUnnamedFile(to path: FilePath) -> Result<Void, Errno> {
+        func linkAtEmptyPath() -> Result<Void, Errno> {
             Syscall.linkAt(
                 from: "",
                 relativeTo: descriptor,
-                to: path,
+                to: desiredPath,
                 relativeTo: .currentWorkingDirectory,
                 flags: [.emptyPath]
-            ).flatMapError { errno in
-                // ENOENT means we likely didn't have the 'CAP_DAC_READ_SEARCH' capability
-                // so try again by linking to the descriptor via procfs.
-                guard errno == .noSuchFileOrDirectory else {
-                    return .failure(errno)
-                }
-
-                return Syscall.linkAt(
-                    from: FilePath("/proc/self/fd/\(descriptor.rawValue)"),
-                    relativeTo: .currentWorkingDirectory,
-                    to: path,
-                    relativeTo: .currentWorkingDirectory,
-                    flags: [.followSymbolicLinks]
-                )
-            }
+            )
         }
 
-        switch linkUnnamedFile(to: desiredPath) {
+        func linkAtProcFS() -> Result<Void, Errno> {
+            Syscall.linkAt(
+                from: FilePath("/proc/self/fd/\(descriptor.rawValue)"),
+                relativeTo: .currentWorkingDirectory,
+                to: desiredPath,
+                relativeTo: .currentWorkingDirectory,
+                flags: [.followSymbolicLinks]
+            )
+        }
+
+        let result: Result<Void, FileSystemError>
+
+        switch linkAtEmptyPath() {
         case .success:
-            return .success(())
+            result = .success(())
 
         case .failure(.fileExists) where !exclusive:
-            // A file exists and materialization _isn't_ exclusive, so it must be replaced.
-            // 'linkat' can't replace an existing file, and removing the existing file before
-            // linking again isn't atomic: the file is briefly missing, and concurrent writers
-            // can remove or link it in between. Instead, link the file to a temporary name in
-            // the same directory and rename it over the existing file, which atomically
-            // replaces it.
-            let temporaryPath = desiredPath.removingLastComponent()
-                .appending(".tmp-" + String(randomAlphaNumericOfLength: 6))
+            // File exists and materialization _isn't_ exclusive. Remove the existing
+            // file and try again.
+            let removeResult = Libc.remove(desiredPath).mapError { errno in
+                FileSystemError.remove(errno: errno, path: desiredPath, location: .here())
+            }
 
-            return linkUnnamedFile(to: temporaryPath).mapError { errno in
+            let linkAtResult = linkAtEmptyPath().flatMapError { errno in
+                // ENOENT means we likely didn't have the 'CAP_DAC_READ_SEARCH' capability
+                // so try again by linking to the descriptor via procfs.
+                if errno == .noSuchFileOrDirectory {
+                    return linkAtProcFS()
+                } else {
+                    return .failure(errno)
+                }
+            }.mapError { errno in
                 FileSystemError.link(
                     errno: errno,
                     from: createdPath,
-                    to: temporaryPath,
+                    to: desiredPath,
                     location: .here()
                 )
-            }.flatMap {
-                Syscall.rename(from: temporaryPath, to: desiredPath).flatMapError { errno in
-                    // Don't leave the temporary link behind.
-                    _ = Syscall.unlink(path: temporaryPath)
-                    return .failure(errno)
-                }.mapError { errno in
-                    FileSystemError.rename(
-                        "rename",
+            }
+
+            result = removeResult.flatMap { linkAtResult }
+
+        case .failure(.noSuchFileOrDirectory):
+            result = linkAtProcFS().flatMapError { errno in
+                if errno == .fileExists, !exclusive {
+                    return Libc.remove(desiredPath).mapError { errno in
+                        FileSystemError.remove(
+                            errno: errno,
+                            path: desiredPath,
+                            location: .here()
+                        )
+                    }.flatMap {
+                        linkAtProcFS().mapError { errno in
+                            FileSystemError.link(
+                                errno: errno,
+                                from: createdPath,
+                                to: desiredPath,
+                                location: .here()
+                            )
+                        }
+                    }
+                } else {
+                    let error = FileSystemError.link(
                         errno: errno,
-                        oldName: temporaryPath,
-                        newName: desiredPath,
+                        from: createdPath,
+                        to: desiredPath,
                         location: .here()
                     )
+                    return .failure(error)
                 }
             }
 
         case .failure(let errno):
-            return .failure(
+            result = .failure(
                 .link(errno: errno, from: createdPath, to: desiredPath, location: .here())
             )
         }
+
+        return result
     }
     #endif
 
