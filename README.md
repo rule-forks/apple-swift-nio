@@ -2,7 +2,7 @@ Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.
 
 A fork of `apple/swift-nio`. Not affiliated with `apple`.
 
-The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The fork is in preparation: the first of eight steps is done.
+The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The fork is in preparation: the first two of eight steps are done.
 
 | Apple's name | What gives it here |
 |---|---|
