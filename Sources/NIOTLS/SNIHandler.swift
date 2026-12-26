@@ -11,7 +11,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
+// Changed by the rule.codes project authors: the ClientHello is read by ietf-rfc-8446 and the server name by ietf-rfc-6066.
 
+import Byte
+import IETF_RFC_6066
+import IETF_RFC_8446
 import NIOCore
 
 /// The length of the TLS record header in bytes.
@@ -19,15 +23,6 @@ private let tlsRecordHeaderLength = 5
 
 /// The content type identifier for a TLS handshake record.
 private let tlsContentTypeHandshake: UInt8 = 22
-
-/// The handshake type identifier for ClientHello records.
-private let handshakeTypeClientHello: UInt8 = 1
-
-/// The extension type for the SNI extension.
-private let sniExtensionType: UInt16 = 0
-
-/// The ServerName type for DNS host names.
-private let sniHostNameType: UInt8 = 0
 
 /// The result of the SNI parsing. If `hostname`, then the enum also
 /// contains the hostname received in the SNI extension. If `fallback`,
@@ -39,45 +34,8 @@ public enum SNIResult: Equatable, Sendable {
 }
 
 private enum InternalSNIErrors: Error {
-    case invalidLengthInRecord
     case invalidRecord
     case recordIncomplete
-}
-
-extension ByteBuffer {
-    fileprivate mutating func moveReaderIndexIfPossible(forwardBy distance: Int) throws {
-        guard self.readableBytes >= distance else {
-            throw InternalSNIErrors.invalidLengthInRecord
-        }
-        self.moveReaderIndex(forwardBy: distance)
-    }
-
-    fileprivate mutating func readIntegerIfPossible<T: FixedWidthInteger>() throws -> T {
-        guard let integer: T = self.readInteger() else {
-            throw InternalSNIErrors.invalidLengthInRecord
-        }
-        return integer
-    }
-}
-
-extension Sequence where Element == UInt8 {
-    fileprivate func decodeStringValidatingASCII() -> String? {
-        var bytesIterator = self.makeIterator()
-        var scalars: [Unicode.Scalar] = []
-        scalars.reserveCapacity(self.underestimatedCount)
-        var decoder = Unicode.ASCII.Parser()
-        decode: while true {
-            switch decoder.parseScalar(from: &bytesIterator) {
-            case .valid(let v):
-                scalars.append(Unicode.Scalar(v[0]))
-            case .emptyInput:
-                break decode
-            case .error:
-                return nil
-            }
-        }
-        return String(scalars.map(Character.init))
-    }
 }
 
 /// A channel handler that can be used to arbitrarily edit a channel
@@ -163,31 +121,18 @@ public final class SNIHandler: ByteToMessageDecoder {
             throw InternalSNIErrors.recordIncomplete
         }
 
-        // At this point we know we have enough, at least according to the outer layer. We now want to
-        // take a slice of our temp buffer so that we can make confident assertions about
-        // all of the length. This also prevents us messing stuff up.
-        //
-        // From this point onwards if we don't have enough data to satisfy a read, this is an error and
-        // we will fall back to let the upper layers handle it.
-
-        // length check above
-        tempBuffer = tempBuffer.getSlice(at: tempBuffer.readerIndex, length: Int(contentLength))!
-
-        // Now parse the handshake header. If the length of the handshake message is not exactly the
-        // length of this record, something has gone wrong and we should give up.
-        let handshakeLength = try parseHandshakeHeader(buffer: &tempBuffer)
-        guard tempBuffer.readableBytes == handshakeLength else {
+        var handshakes = IETF.RFC.`8446`.Handshake.Reader()
+        handshakes.append(tempBuffer.readableBytesView.prefix(contentLength).lazy.map(Byte.init(bitPattern:)))
+        guard let message = try handshakes.next(), handshakes.pending == 0, message.type == .clientHello else {
             throw InternalSNIErrors.invalidRecord
         }
+        let hello = try IETF.RFC.`8446`.Handshake.ClientHello(binary: message.body)
 
-        // Now parse the client hello header. If the remaining length, which should be entirely extensions,
-        // is not exactly the length of this record, something has gone wrong and we should give up.
-        let extensionsLength = try parseClientHelloHeader(buffer: &tempBuffer)
-        guard tempBuffer.readableBytes == extensionsLength else {
-            throw InternalSNIErrors.invalidLengthInRecord
+        guard let serverNames = hello.extensions.first(where: { $0.type == .serverName }) else {
+            return nil
         }
-
-        return try parseExtensionsForServerName(buffer: &tempBuffer)
+        let list = try IETF.RFC.`6066`.ServerNameList(binary: serverNames.data, unknownNameTypes: .skipped)
+        return list.hostName?.description
     }
 
     /// Parses the TLS Record Header, ensuring that this is a handshake record and that
@@ -225,192 +170,6 @@ public final class SNIHandler: ByteToMessageDecoder {
         buffer.moveReaderIndex(forwardBy: 1)
         let contentLength: UInt16 = buffer.readInteger()!  // length check above
         return Int(contentLength)
-    }
-
-    /// Parses the header of a TLS Handshake Record. Returns the expected number
-    /// of bytes in the handshake body, or throws if this is not a ClientHello or
-    /// has some other problem.
-    private func parseHandshakeHeader(buffer: inout ByteBuffer) throws -> Int {
-        // Ok, we're looking at a handshake message. That looks like this:
-        // (see https://tools.ietf.org/html/rfc5246#section-7.4).
-        //
-        //      struct {
-        //          HandshakeType msg_type;    /* handshake type */
-        //          uint24 length;             /* bytes in message */
-        //          select (HandshakeType) {
-        //              case hello_request:       HelloRequest;
-        //              case client_hello:        ClientHello;
-        //              case server_hello:        ServerHello;
-        //              case certificate:         Certificate;
-        //              case server_key_exchange: ServerKeyExchange;
-        //              case certificate_request: CertificateRequest;
-        //              case server_hello_done:   ServerHelloDone;
-        //              case certificate_verify:  CertificateVerify;
-        //              case client_key_exchange: ClientKeyExchange;
-        //              case finished:            Finished;
-        //          } body;
-        //      } Handshake;
-        //
-        // For the sake of our own happiness, we should check the handshake type and
-        // validate its length. uint24 is a stupid type, so we have to play some
-        // games here to get this to work. If we check that we have 4 bytes up-front
-        // we can use unsafe reads: fewer than 4 bytes makes this message bogus.
-        guard buffer.readableBytes >= 4 else {
-            throw InternalSNIErrors.invalidRecord
-        }
-
-        let handshakeTypeAndLength: UInt32 = buffer.readInteger()!
-        let handshakeType: UInt8 = UInt8((handshakeTypeAndLength & 0xFF00_0000) >> 24)
-        let handshakeLength: UInt32 = handshakeTypeAndLength & 0x00FF_FFFF
-        guard handshakeType == handshakeTypeClientHello else {
-            throw InternalSNIErrors.invalidRecord
-        }
-
-        return Int(handshakeLength)
-    }
-
-    /// Parses the header of the Client Hello record, and returns the total number of bytes
-    /// used for extensions, or throws if the header is invalid or corrupted in some way.
-    private func parseClientHelloHeader(buffer: inout ByteBuffer) throws -> Int {
-        // Ok dear reader, you've made it this far, now you get to see the true face of the
-        // ClientHello record. For context, this comes from
-        // https://tools.ietf.org/html/rfc5246#section-7.4.1.2
-        //
-        //      struct {
-        //          ProtocolVersion client_version;
-        //          Random random;
-        //          SessionID session_id;
-        //          CipherSuite cipher_suites<2..2^16-2>;
-        //          CompressionMethod compression_methods<1..2^8-1>;
-        //          select (extensions_present) {
-        //              case false:
-        //                  struct {};
-        //              case true:
-        //                  Extension extensions<0..2^16-1>;
-        //          };
-        //      } ClientHello;
-        //
-        // We want to go straight down to the extensions, but we can't do that because
-        // the SessionID, CipherSuite and CompressionMethod fields are variable length.
-        // So we skip to them, and then parse. The ProtocolVersion field is two bytes:
-        // the Random field is a 32-bit integer timestamp followed by a 28-byte array,
-        // totalling 32 bytes. All-in-all we want to skip forward 34 bytes.
-        // Unlike in other parsing methods we don't do an explicit length check here
-        // because we don't know how long these fields are supposed to be: all we do know
-        // is that the size of the ByteBuffer provides an upper bound on the size of this
-        // header, so we use safe reads which will throw if the buffer is too short.
-        try buffer.moveReaderIndexIfPossible(forwardBy: 34)
-
-        let sessionIDLength: UInt8 = try buffer.readIntegerIfPossible()
-        try buffer.moveReaderIndexIfPossible(forwardBy: Int(sessionIDLength))
-
-        let cipherSuitesLength: UInt16 = try buffer.readIntegerIfPossible()
-        try buffer.moveReaderIndexIfPossible(forwardBy: Int(cipherSuitesLength))
-
-        let compressionMethodLength: UInt8 = try buffer.readIntegerIfPossible()
-        try buffer.moveReaderIndexIfPossible(forwardBy: Int(compressionMethodLength))
-
-        // Ok, we're at the extensions! Return the length.
-        let extensionsLength: UInt16 = try buffer.readIntegerIfPossible()
-        return Int(extensionsLength)
-    }
-
-    /// Parses the extensions portion of a Client Hello looking for a ServerName extension.
-    /// Returns the host name in the ServerName extension, if any. If there is invalid data,
-    /// throws. If no host name can be found, either due to the ServerName extension not containing
-    /// one or due to no such extension being present, returns nil.
-    private func parseExtensionsForServerName(buffer: inout ByteBuffer) throws -> String? {
-        // The minimum number of bytes in an extension is 4: if we have fewer than that
-        // we're done.
-        while buffer.readableBytes >= 4 {
-            let extensionType: UInt16 = try buffer.readIntegerIfPossible()
-            let extensionLength: UInt16 = try buffer.readIntegerIfPossible()
-
-            guard buffer.readableBytes >= extensionLength else {
-                throw InternalSNIErrors.invalidLengthInRecord
-            }
-
-            guard extensionType == sniExtensionType else {
-                // Move forward by the length of this extension.
-                try buffer.moveReaderIndexIfPossible(forwardBy: Int(extensionLength))
-                continue
-            }
-
-            // We've found the server name extension. It's possible a malicious client could attempt a confused
-            // deputy attack by giving us contradictory lengths, so we again want to trim the bytebuffer down
-            // so that we never read past the advertised length of this extension.
-            buffer = buffer.getSlice(at: buffer.readerIndex, length: Int(extensionLength))!
-            return try parseServerNameExtension(buffer: &buffer)
-        }
-        return nil
-    }
-
-    /// Parses a ServerName extension and returns the host name contained within, if any. If the extension
-    /// is invalid for any reason, this will throw. If the extension does not contain a hostname, returns
-    /// nil.
-    private func parseServerNameExtension(buffer: inout ByteBuffer) throws -> String? {
-        // The format of the SNI extension is here: https://tools.ietf.org/html/rfc6066#page-6
-        //
-        //      struct {
-        //          NameType name_type;
-        //          select (name_type) {
-        //              case host_name: HostName;
-        //          } name;
-        //      } ServerName;
-        //
-        //      enum {
-        //          host_name(0), (255)
-        //      } NameType;
-        //
-        //      opaque HostName<1..2^16-1>;
-        //
-        //      struct {
-        //          ServerName server_name_list<1..2^16-1>
-        //      } ServerNameList;
-        //
-        // Note, however, that this is pretty academic. The SNI extension forbids multiple entries
-        // in the ServerNameList that have the same NameType. As only one NameType is defined, we
-        // could safely assume this list is one entry long.
-        //
-        // HOWEVER! It is a bad idea to write code that assumes that an extension point will
-        // never be used, so let's try to parse this properly. We're going to parse only until we
-        // find a host_name entry.
-        //
-        // This also uses unsafe reads: at this point, if the buffer is short then we're screwed.
-        let nameBufferLength: UInt16 = try buffer.readIntegerIfPossible()
-        guard buffer.readableBytes >= nameBufferLength else {
-            throw InternalSNIErrors.invalidLengthInRecord
-        }
-
-        // We are never looking for another extension, so this is now all that we care about in the
-        // world. Slice our way down to just that.
-        buffer = buffer.getSlice(at: buffer.readerIndex, length: Int(nameBufferLength))!
-        while buffer.readableBytes > 0 {
-            let nameType: UInt8 = try buffer.readIntegerIfPossible()
-
-            // From the RFC:
-            // "For backward compatibility, all future data structures associated with new NameTypes
-            // MUST begin with a 16-bit length field."
-            let nameLength: UInt16 = try buffer.readIntegerIfPossible()
-            guard nameType == sniHostNameType else {
-                try buffer.moveReaderIndexIfPossible(forwardBy: Int(nameLength))
-                continue
-            }
-
-            let hostname = buffer.withUnsafeReadableBytes { ptr -> String? in
-                let nameLength = Int(nameLength)
-                guard nameLength <= ptr.count else {
-                    return nil
-                }
-                return UnsafeRawBufferPointer(rebasing: ptr.prefix(nameLength)).decodeStringValidatingASCII()
-            }
-            if let hostname = hostname {
-                return hostname
-            } else {
-                throw InternalSNIErrors.invalidRecord
-            }
-        }
-        return nil
     }
 
     /// Called when we either know the hostname being queried, or we know we can't

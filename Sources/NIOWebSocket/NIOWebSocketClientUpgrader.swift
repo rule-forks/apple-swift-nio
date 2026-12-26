@@ -11,6 +11,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
+// Changed by the rule.codes project authors: the accept key is hashed by nist-fips-180.
 
 import NIOCore
 import NIOHTTP1
@@ -171,10 +172,7 @@ private func _shouldAllowUpgrade(upgradeResponse: HTTPResponseHead, requestKey: 
     }
 
     // Validate the response key in 'Sec-WebSocket-Accept'.
-    var hasher = SHA1()
-    hasher.update(string: requestKey)
-    hasher.update(string: magicWebSocketGUID)
-    let expectedAcceptValue = String(_base64Encoding: hasher.finish())
+    let expectedAcceptValue = webSocketAcceptValue(forKey: requestKey)
 
     return expectedAcceptValue == acceptValueHeader[0]
 }

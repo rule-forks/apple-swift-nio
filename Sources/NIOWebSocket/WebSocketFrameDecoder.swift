@@ -11,7 +11,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
+// Changed by the rule.codes project authors: the frame header is read by ietf-rfc-6455.
 
+import Byte
+import IETF_RFC_6455
 import NIOCore
 
 /// Errors thrown by the NIO websocket module.
@@ -75,18 +78,6 @@ enum DecoderState {
     /// Waiting for a frame.
     case idle
 
-    /// The initial frame byte has been received, but the length byte
-    /// has not.
-    case firstByteReceived(firstByte: UInt8)
-
-    /// The length byte indicates that we need to wait for the length word, and we're
-    /// currently waiting for it.
-    case waitingForLengthWord(firstByte: UInt8, masked: Bool)
-
-    /// The length byte indicates that we need to wait for the length qword, and
-    /// we're currently waiting for it.
-    case waitingForLengthQWord(firstByte: UInt8, masked: Bool)
-
     /// The mask bit indicates we are expecting a mask key.
     case waitingForMask(firstByte: UInt8, length: Int)
 
@@ -111,60 +102,18 @@ struct WSParser {
     mutating func parseStep(_ buffer: inout ByteBuffer) throws -> ParseResult {
         switch self.state {
         case .idle:
-            // This is a new buffer. We want to find the first octet and save it off.
-            guard let firstByte = buffer.readInteger(as: UInt8.self) else {
+            let octets = buffer.readableBytesView.lazy.map(Byte.init(bitPattern:))
+            guard let header = IETF.RFC.`6455`.Frame.Header(reading: octets) else {
                 return .insufficientData
             }
-            self.state = .firstByteReceived(firstByte: firstByte)
-            return .continueParsing
-
-        case .firstByteReceived(let firstByte):
-            // Now we're looking for the length. We begin by finding the length byte to see if we
-            // need any more data.
-            guard let lengthByte = buffer.readInteger(as: UInt8.self) else {
-                return .insufficientData
-            }
-
-            let masked = (lengthByte & 0x80) != 0
-
-            switch (lengthByte & 0x7F, masked) {
-            case (126, _):
-                self.state = .waitingForLengthWord(firstByte: firstByte, masked: masked)
-            case (127, _):
-                self.state = .waitingForLengthQWord(firstByte: firstByte, masked: masked)
-            case (let len, true):
-                assert(len <= 125)
-                self.state = .waitingForMask(firstByte: firstByte, length: Int(len))
-            case (let len, false):
-                assert(len <= 125)
-                self.state = .waitingForData(firstByte: firstByte, length: Int(len), maskingKey: nil)
-            }
-            return .continueParsing
-
-        case .waitingForLengthWord(let firstByte, let masked):
-            // We've got a one-word length here.
-            guard let lengthWord = buffer.readInteger(as: UInt16.self) else {
-                return .insufficientData
-            }
-
-            if masked {
-                self.state = .waitingForMask(firstByte: firstByte, length: Int(lengthWord))
-            } else {
-                self.state = .waitingForData(firstByte: firstByte, length: Int(lengthWord), maskingKey: nil)
-            }
-            return .continueParsing
-
-        case .waitingForLengthQWord(let firstByte, let masked):
-            // We've got a qword of length here.
-            guard let lengthQWord = buffer.readInteger(as: UInt64.self) else {
-                return .insufficientData
-            }
-
-            guard lengthQWord <= UInt64(Int.max) else {
+            guard header.length <= UInt64(Int.max) else {
                 throw NIOWebSocketError.invalidFrameLength
             }
-            let length = Int(lengthQWord)
-            if masked {
+            buffer.moveReaderIndex(forwardBy: header.count)
+            let firstByte = header.first.bitPattern
+            let length = Int(header.length)
+
+            if header.isMasked {
                 self.state = .waitingForMask(firstByte: firstByte, length: length)
             } else {
                 self.state = .waitingForData(firstByte: firstByte, length: length, maskingKey: nil)
@@ -213,7 +162,7 @@ struct WSParser {
             if isControlFrame && length > 125 {
                 throw NIOWebSocketError.multiByteControlFrameLength
             }
-        case .idle, .firstByteReceived, .waitingForLengthWord, .waitingForLengthQWord:
+        case .idle:
             // No validation necessary in this state as we have no length to validate.
             break
         }

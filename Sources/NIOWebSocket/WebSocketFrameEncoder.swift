@@ -11,11 +11,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
+// Changed by the rule.codes project authors: the frame header is written by ietf-rfc-6455.
 
+import IETF_RFC_6455
 import NIOCore
 
-private let maxOneByteSize = 125
-private let maxTwoByteSize = Int(UInt16.max)
 #if arch(arm) || arch(i386) || arch(arm64_32) || arch(wasm32)
 // on 32-bit platforms we can't put a whole UInt32 in an Int
 private let maxNIOFrameSize = Int(UInt32.max / 2)
@@ -158,34 +158,17 @@ extension ByteBuffer {
 
     @discardableResult
     private mutating func setFrameHeader(_ frameHeader: FrameHeader, at index: Int) -> Int {
-        var writeIndex = index
-
-        // Calculate some information about the mask.
-        let maskBitMask: UInt8 = frameHeader.maskKey != nil ? 0x80 : 0x00
-        let frameLength = frameHeader.length
-
-        // Time to add the extra bytes. To avoid checking this twice, we also start writing stuff out here.
-        switch frameLength {
-        case 0...maxOneByteSize:
-            writeIndex += self.setInteger(frameHeader.firstByte, at: writeIndex)
-            writeIndex += self.setInteger(UInt8(frameLength) | maskBitMask, at: writeIndex)
-        case (maxOneByteSize + 1)...maxTwoByteSize:
-            writeIndex += self.setInteger(frameHeader.firstByte, at: writeIndex)
-            writeIndex += self.setInteger(UInt8(126) | maskBitMask, at: writeIndex)
-            writeIndex += self.setInteger(UInt16(frameLength), at: writeIndex)
-        case (maxTwoByteSize + 1)...maxNIOFrameSize:
-            writeIndex += self.setInteger(frameHeader.firstByte, at: writeIndex)
-            writeIndex += self.setInteger(UInt8(127) | maskBitMask, at: writeIndex)
-            writeIndex += self.setInteger(UInt64(frameLength), at: writeIndex)
-        default:
-            fatalError("NIO cannot serialize frames longer than \(maxNIOFrameSize)")
+        var written = 0
+        IETF.RFC.`6455`.Frame.Header.write(
+            fin: frameHeader.firstByte & 0x80 != 0,
+            reserved: .init(rawValue: frameHeader.firstByte),
+            opcode: .init(rawValue: frameHeader.firstByte),
+            mask: frameHeader.standardMaskKey,
+            length: UInt64(frameHeader.length)
+        ) { octet in
+            written += self.setInteger(octet.bitPattern, at: index + written)
         }
-
-        if let maskKey = frameHeader.maskKey {
-            writeIndex += self.setBytes(maskKey, at: writeIndex)
-        }
-
-        return writeIndex - index
+        return written
     }
 }
 
@@ -201,26 +184,16 @@ private struct FrameHeader {
         self.length = frame.length
     }
 
-    var requiredBytes: Int {
-        var size = 2  // First byte and initial length byte
+    var standardMaskKey: IETF.RFC.`6455`.MaskingKey? {
+        self.maskKey.map { key in
+            IETF.RFC.`6455`.MaskingKey(key[0], key[1], key[2], key[3])
+        }
+    }
 
-        switch self.length {
-        case 0...maxOneByteSize:
-            // Only requires the initial length byte
-            break
-        case (maxOneByteSize + 1)...maxTwoByteSize:
-            // Requires an extra UInt16
-            size += MemoryLayout<UInt16>.size
-        case (maxTwoByteSize + 1)...maxNIOFrameSize:
-            size += MemoryLayout<UInt64>.size
-        default:
+    var requiredBytes: Int {
+        guard self.length <= maxNIOFrameSize else {
             fatalError("NIO cannot serialize frames longer than \(maxNIOFrameSize)")
         }
-
-        if maskKey != nil {
-            size += 4  // Masking key
-        }
-
-        return size
+        return IETF.RFC.`6455`.Frame.Header.size(length: UInt64(self.length), mask: self.standardMaskKey)
     }
 }

@@ -2,13 +2,15 @@ Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.
 
 A fork of `apple/swift-nio`. Not affiliated with `apple`.
 
-The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The fork is in preparation: the first two of eight steps are done.
+The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The fork is in preparation: the first three of eight steps are done.
 
 | Apple's name | What gives it here |
 |---|---|
 | `_NIOBase64` | rule.codes' [IETF RFC 4648](https://github.com/rule-codes/ietf-rfc-4648) |
 | `NIOLock`, `NIOLockedValueBox`, `Lock`, `ConditionLock` | rule.codes' `Kernel.Thread.Mutex` and `Kernel.Thread.Condition` of [kernel](https://github.com/rule-codes/kernel) |
 | `Deque` | [rule-forks/swift-collections](https://github.com/rule-forks/swift-collections) |
+| the WebSocket frame header and the accept key | rule.codes' [IETF RFC 6455](https://github.com/rule-codes/ietf-rfc-6455) and [NIST FIPS 180](https://github.com/rule-codes/nist-fips-180) |
+| the ClientHello and server name of `SNIHandler` | rule.codes' [IETF RFC 8446](https://github.com/rule-codes/ietf-rfc-8446) and [IETF RFC 6066](https://github.com/rule-codes/ietf-rfc-6066) |
 | the deprecated atomics | Apple's code, see below |
 | the rest | Apple's code, see below |
 
@@ -32,6 +34,12 @@ HTTP/1.2 and higher minor versions are read (RFC 9110 2.5). A field value comes 
 
 Some malformed messages are reported with another `HTTPParserError` case, and most errors of a head once the head is whole.
 
+The accept key of the WebSocket handshake is hashed by `rule-codes/nist-fips-180`, so Apple's C SHA-1 is gone:
+
+- missing `CNIOSHA1.*`: the SHA-1 of Apple's WebSocket upgraders, which no product offered
+
+`SNIHandler` reads the ClientHello and the server name as RFC 8446 and RFC 6066 lay them out, where Apple's reader passes over more. It reports `.fallback`, and Apple's a host name, for a ClientHello with a session ID over 32 bytes, an empty or odd list of cipher suites, no compression method or a malformed extension anywhere; for a server name list with two host names, a malformed entry or bytes after it; and for a host name that is empty or ends in a dot. No test of Apple's reaches these cases.
+
 ## What is kept from swift-nio
 
 - `Sources/CNIOAtomics`: Apple's C atomics, under the deprecated `UnsafeAtomic`, `UnsafeEmbeddedAtomic`, `AtomicBox`, `Atomic` and `NIOAtomic`; rule.codes has no atomic cell of these shapes
@@ -40,7 +48,6 @@ Some malformed messages are reported with another `HTTPParserError` case, and mo
 - `Sources/CNIOLinux`: declarations of the platform that NIO calls
 - `Sources/CNIOOpenBSD`: declarations of the platform that NIO calls
 - `Sources/CNIOPosix`: declarations of the platform that NIO calls
-- `Sources/CNIOSHA1`: SHA-1 for the WebSocket handshake; a later step takes it over rule.codes
 - `Sources/CNIOWASI`: declarations of the platform that NIO calls
 - `Sources/CNIOWindows`: declarations of the platform that NIO calls
 - `Sources/NIO`: the umbrella re-export
@@ -53,9 +60,9 @@ Some malformed messages are reported with another `HTTPParserError` case, and mo
 - `Sources/NIOFoundationEssentialsCompat`: conversions of NIO types for Foundation
 - `Sources/NIOHTTP1`: NIO's HTTP types and handlers, and the framing headers it chooses. `HTTPDecoder.swift` reads and `HTTPEncoder.swift` writes through `ietf-rfc-9112`
 - `Sources/NIOPosix`: the selector, sockets, resolver and threads; later steps take them over rule.codes
-- `Sources/NIOTLS`: NIO's handlers for protocol negotiation
+- `Sources/NIOTLS`: NIO's handlers for protocol negotiation, and the buffering of `SNIHandler` around the parsers of rule.codes
 - `Sources/NIOTestUtils`: NIO's test helpers, over its own model
-- `Sources/NIOWebSocket`: the WebSocket handlers and frames; a later step takes them over rule.codes
+- `Sources/NIOWebSocket`: NIO's WebSocket handlers, frame type, masking and upgraders. The frame header is read and written through `ietf-rfc-6455`
 - `Sources/_NIOConcurrency`: an empty compatibility module
 - `Sources/_NIODataStructures`: NIO's heap and priority queue; a later step judges them against rule.codes
 - `Sources/_NIOFileSystem`: the file system; a later step takes it over rule.codes

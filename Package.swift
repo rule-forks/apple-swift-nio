@@ -24,6 +24,10 @@ let cardinal: PackageDescription.Target.Dependency = .product(name: "Cardinal", 
 let stream: PackageDescription.Target.Dependency = .product(name: "Stream", package: "stream")
 let http: PackageDescription.Target.Dependency = .product(name: "IETF RFC 9110", package: "ietf-rfc-9110")
 let httpMessages: PackageDescription.Target.Dependency = .product(name: "IETF RFC 9112", package: "ietf-rfc-9112")
+let webSocket: PackageDescription.Target.Dependency = .product(name: "IETF RFC 6455", package: "ietf-rfc-6455")
+let sha1: PackageDescription.Target.Dependency = .product(name: "NIST FIPS 180", package: "nist-fips-180")
+let tls: PackageDescription.Target.Dependency = .product(name: "IETF RFC 8446", package: "ietf-rfc-8446")
+let tlsExtensions: PackageDescription.Target.Dependency = .product(name: "IETF RFC 6066", package: "ietf-rfc-6066")
 let swiftAtomics: PackageDescription.Target.Dependency = .product(name: "Atomics", package: "swift-atomics")
 let swiftCollections: PackageDescription.Target.Dependency = .product(name: "DequeModule", package: "swift-collections")
 let swiftSystem: PackageDescription.Target.Dependency = .product(name: "SystemPackage", package: "swift-system")
@@ -179,11 +183,6 @@ let package = Package(
             ]
         ),
         .target(
-            name: "CNIOSHA1",
-            dependencies: [],
-            exclude: ["CMakeLists.txt"]
-        ),
-        .target(
             name: "CNIOOpenBSD",
             dependencies: [],
             exclude: ["CMakeLists.txt"]
@@ -250,8 +249,10 @@ let package = Package(
                 .target(name: "NIO", condition: .when(platforms: historicalNIOPosixDependencyRequired)),
                 "NIOCore",
                 "NIOHTTP1",
-                "CNIOSHA1",
                 "_NIOBase64",
+                byte,
+                webSocket,
+                sha1,
             ],
             exclude: ["CMakeLists.txt"],
             swiftSettings: swiftSettings
@@ -262,6 +263,9 @@ let package = Package(
                 .target(name: "NIO", condition: .when(platforms: historicalNIOPosixDependencyRequired)),
                 "NIOCore",
                 swiftCollections,
+                byte,
+                tls,
+                tlsExtensions,
             ],
             exclude: ["CMakeLists.txt"],
             swiftSettings: swiftSettings
@@ -667,6 +671,10 @@ package.dependencies += [
     .package(url: "https://github.com/rule-codes/ietf-rfc-9112", branch: "main", traits: ["Coder"]),
     .package(url: "https://github.com/rule-codes/ietf-rfc-4648", branch: "main"),
     .package(url: "https://github.com/rule-codes/kernel", branch: "main"),
+    .package(url: "https://github.com/rule-codes/ietf-rfc-6455", branch: "main"),
+    .package(url: "https://github.com/rule-codes/nist-fips-180", branch: "main"),
+    .package(url: "https://github.com/rule-codes/ietf-rfc-8446", branch: "main"),
+    .package(url: "https://github.com/rule-codes/ietf-rfc-6066", branch: "main"),
     // Only the tests use it.
     .package(url: "https://github.com/rule-forks/swift-atomics", branch: "main"),
     .package(url: "https://github.com/rule-forks/swift-collections", branch: "main"),

@@ -16,7 +16,6 @@ add_library(NIOWebSocket
   "NIOWebSocketClientUpgrader.swift"
   "NIOWebSocketFrameAggregator.swift"
   "NIOWebSocketServerUpgrader.swift"
-  "SHA1.swift"
   "WebSocketErrorCodes.swift"
   "WebSocketFrame.swift"
   "WebSocketFrameDecoder.swift"
@@ -29,7 +28,6 @@ target_link_libraries(NIOWebSocket PUBLIC
   $<$<PLATFORM_ID:Darwin,iOS,tvOS,watchOS,Linux,Android>:NIO>
   NIOCore
   NIOHTTP1
-  CNIOSHA1
   _NIOBase64)
 
 target_compile_options(NIOWebSocket PRIVATE ${SWIFT_NIO_COMPILE_OPTIONS})

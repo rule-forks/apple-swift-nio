@@ -11,13 +11,22 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
+// Changed by the rule.codes project authors: the accept key is hashed by nist-fips-180.
 
-import CNIOSHA1
+import Byte
+import IETF_RFC_6455
 import NIOCore
 import NIOHTTP1
+import NIST_FIPS_180
 import _NIOBase64
 
-let magicWebSocketGUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+let magicWebSocketGUID = IETF.RFC.`6455`.guid
+
+func webSocketAcceptValue(forKey key: String) -> String {
+    let octets = (key + magicWebSocketGUID).utf8.map(Byte.init(bitPattern:))
+    let digest = NIST.FIPS.`180`.SHA1.digest(octets)
+    return String(_base64Encoding: digest.bytes.lazy.map(\.bitPattern))
+}
 
 @available(*, deprecated, renamed: "NIOWebSocketServerUpgrader")
 public typealias WebSocketUpgrader = NIOWebSocketServerUpgrader
@@ -294,13 +303,7 @@ private func _buildUpgradeResponse(
 
             // Cool, we're good to go! Let's do our upgrade. We do this by concatenating the magic
             // GUID to the base64-encoded key and taking a SHA1 hash of the result.
-            let acceptValue: String
-            do {
-                var hasher = SHA1()
-                hasher.update(string: key)
-                hasher.update(string: magicWebSocketGUID)
-                acceptValue = String(_base64Encoding: hasher.finish())
-            }
+            let acceptValue = webSocketAcceptValue(forKey: key)
 
             extraHeaders.replaceOrAdd(name: "Upgrade", value: "websocket")
             extraHeaders.add(name: "Sec-WebSocket-Accept", value: acceptValue)
